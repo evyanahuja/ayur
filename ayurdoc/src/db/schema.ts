@@ -201,3 +201,103 @@ export const doctorProfileTranslations = pgTable("doctor_profile_translations", 
   updatedBy: varchar("updated_by", { length: 120 }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ============================ SUVARNAPRASHAN ORDERS ============================ */
+
+/** Single-row product configuration for the shareable Suvarnaprashan order page.
+ *  The administrator edits the selling price (and MRP) from the admin console;
+ *  customers always pay the price stored here, recomputed on the server. */
+export const suvarnaProductSettings = pgTable("suvarna_product_settings", {
+  id: integer("id").primaryKey(), // always 1
+  name: varchar("name", { length: 160 }).notNull(),
+  tagline: varchar("tagline", { length: 200 }),
+  description: text("description").notNull(),
+  packLabel: varchar("pack_label", { length: 120 }).notNull(),
+  priceMinor: integer("price_minor").notNull(), // current selling price, INR paise
+  strikeMinor: integer("strike_minor"), // MRP shown struck-through, INR paise
+  active: boolean("active").notNull().default(true),
+  updatedBy: varchar("updated_by", { length: 120 }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Discount coupons for Suvarnaprashan orders. kind = "fixed" (value_minor paise
+ *  off) or "percent" (percent off, 1–90). max_uses = NULL means unlimited. */
+export const suvarnaCoupons = pgTable(
+  "suvarna_coupons",
+  {
+    id: serial("id").primaryKey(),
+    code: varchar("code", { length: 40 }).notNull(),
+    kind: varchar("kind", { length: 10 }).notNull().default("fixed"),
+    valueMinor: integer("value_minor"),
+    percent: integer("percent"),
+    active: boolean("active").notNull().default(true),
+    maxUses: integer("max_uses"),
+    usedCount: integer("used_count").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdBy: varchar("created_by", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("suvarna_coupons_code_key").on(table.code)]
+);
+
+export type SuvarnaCouponRow = typeof suvarnaCoupons.$inferSelect;
+
+/** One row per Suvarnaprashan order placed from the public order page. Money is
+ *  snapshotted at order time so later price/coupon edits never rewrite history. */
+export const suvarnaOrders = pgTable(
+  "suvarna_orders",
+  {
+    id: serial("id").primaryKey(),
+    reference: varchar("reference", { length: 24 }).notNull(),
+    productName: varchar("product_name", { length: 160 }).notNull(),
+    packLabel: varchar("pack_label", { length: 120 }).notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    unitPriceMinor: integer("unit_price_minor").notNull(),
+    subtotalMinor: integer("subtotal_minor").notNull(),
+    couponCode: varchar("coupon_code", { length: 40 }),
+    discountMinor: integer("discount_minor").notNull().default(0),
+    totalMinor: integer("total_minor").notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("INR"),
+    customerName: varchar("customer_name", { length: 120 }).notNull(),
+    phone: varchar("phone", { length: 20 }).notNull(),
+    email: varchar("email", { length: 160 }).notNull(),
+    childName: varchar("child_name", { length: 120 }),
+    childAge: varchar("child_age", { length: 40 }),
+    addressLine1: varchar("address_line1", { length: 200 }).notNull(),
+    addressLine2: varchar("address_line2", { length: 200 }),
+    landmark: varchar("landmark", { length: 200 }),
+    city: varchar("city", { length: 80 }).notNull(),
+    state: varchar("state", { length: 80 }).notNull(),
+    pincode: varchar("pincode", { length: 10 }).notNull(),
+    notes: text("notes"),
+    status: varchar("status", { length: 40 }).notNull().default("PENDING_PAYMENT"),
+    paymentStatus: varchar("payment_status", { length: 24 }).notNull().default("PENDING"),
+    payerName: varchar("payer_name", { length: 120 }),
+    upiReference: varchar("upi_reference", { length: 80 }),
+    paymentSubmittedAt: timestamp("payment_submitted_at", { withTimezone: true }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: varchar("verified_by", { length: 120 }),
+    rejectionReason: text("rejection_reason"),
+    trackingNote: text("tracking_note"),
+    confirmationEmailSentAt: timestamp("confirmation_email_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("suvarna_orders_reference_key").on(table.reference),
+    index("suvarna_orders_status_idx").on(table.status),
+  ]
+);
+
+export type SuvarnaOrder = typeof suvarnaOrders.$inferSelect;
+export type NewSuvarnaOrder = typeof suvarnaOrders.$inferInsert;
+
+/** Payment screenshots for orders, kept apart so order lists never load bytes. */
+export const suvarnaPaymentScreenshots = pgTable("suvarna_payment_screenshots", {
+  reference: varchar("reference", { length: 24 }).primaryKey(),
+  mimeType: varchar("mime_type", { length: 80 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  data: bytea("data").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+});
