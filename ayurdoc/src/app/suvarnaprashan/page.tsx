@@ -1,93 +1,41 @@
 import type { Metadata } from "next";
-import { Hero } from "@/components/Hero";
-import { ConditionsStrip } from "@/components/ConditionsStrip";
-import { DoctorIntro } from "@/components/DoctorIntro";
-import { Benefits } from "@/components/Benefits";
-import { Pricing } from "@/components/Pricing";
-import { BookingSection } from "@/components/BookingSection";
-import { SectionMandalas } from "@/components/ScrollMandala";
-import { AuthorBox, CtaBand } from "@/components/seo";
-import {
-  ClinicLocation,
-  ConcernCards,
-  ConsultationSteps,
-  HomeFaq,
-  TreatmentCards,
-  WhyChoose,
-} from "@/components/HomeSections";
-import { EXPANSION } from "@/i18n/expansion";
-import { SEO } from "@/content/site";
+import { SuvarnaOrderExperience } from "@/components/SuvarnaOrderExperience";
+import { DEFAULT_PRODUCT } from "@/content/suvarna";
+import { getProduct } from "@/lib/suvarna/store";
+import { canonical } from "@/seo/config";
 
-const HOME_FAQS = EXPANSION.en.home.faqs;
-import { canonical, localBusinessJsonLd, physicianJsonLd, websiteJsonLd } from "@/seo/config";
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: SEO.title },
-  description: SEO.description,
-  alternates: { canonical: canonical("/") },
+  title: { absolute: "Order Suvarnaprashan Drops Online | Regular & Customized | Dr. Priyanka Likhar" },
+  description:
+    "Order regular or doctor-customized Suvarnaprashan drops from Prakriti Ayurveda Clinic, Indore. Apply coupons (₹100/₹200/10% off), pay securely by UPI and get an email confirmation after verification. Home delivery across India.",
+  alternates: { canonical: canonical("/suvarnaprashan") },
   openGraph: {
-    title: SEO.title,
-    description: SEO.description,
-    url: canonical("/"),
+    title: "Order Suvarnaprashan Drops Online | Dr. Priyanka Likhar",
+    description:
+      "Regular monthly course or customized Suvarnaprashan made specifically for your child. Coupon discounts, UPI payment and email order confirmation.",
+    url: canonical("/suvarnaprashan"),
     type: "website",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: SEO.title }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: SEO.title,
-    description: SEO.description,
-    images: ["/opengraph-image"],
   },
 };
 
-export default function HomePage() {
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: HOME_FAQS.map((f) => ({
-      "@type": "Question",
-      name: f.q,
-      acceptedAnswer: { "@type": "Answer", text: f.a },
-    })),
-  };
+async function loadProduct() {
+  try {
+    return await getProduct();
+  } catch {
+    return DEFAULT_PRODUCT;
+  }
+}
 
-  return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([websiteJsonLd(), localBusinessJsonLd(), physicianJsonLd(), faqJsonLd]).replace(
-            /</g,
-            "\\u003c"
-          ),
-        }}
-      />
-      <main id="main" className="relative bg-white">
-        <Hero />
-        <ConditionsStrip />
-        <ConcernCards />
-        <DoctorIntro />
-        <TreatmentCards />
-        <ConsultationSteps />
-        <WhyChoose />
-        <Benefits />
-        <Pricing showCurrencyNote={false} />
-        <HomeFaq />
-        <section className="mandala-section relative overflow-hidden py-8">
-          <SectionMandalas id="home-reviewer" palette="marigold" side="left" />
-          <div className="mx-auto max-w-4xl px-4 sm:px-6">
-            <AuthorBox />
-          </div>
-        </section>
-        <ClinicLocation />
-        <BookingSection />
-        <section className="mandala-section relative overflow-hidden py-12">
-          <SectionMandalas id="home-cta" palette="peacock" side="right" />
-          <div className="mx-auto max-w-4xl px-4 sm:px-6">
-            <CtaBand />
-          </div>
-        </section>
-      </main>
-    </>
-  );
+export default async function SuvarnaprashanOrderPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ref?: string }>;
+}) {
+  const { ref } = await searchParams;
+  const product = await loadProduct();
+  const initialReference = ref && /^SUV-[A-Z0-9]{6,12}$/.test(ref) ? ref : undefined;
+
+  return <SuvarnaOrderExperience initialReference={initialReference} product={product} />;
 }
