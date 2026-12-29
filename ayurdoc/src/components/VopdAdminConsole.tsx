@@ -10,6 +10,7 @@ import { SectionMandalas } from "./ScrollMandala";
 import { cn } from "@/lib/cn";
 import { AdminAvailabilityEditor } from "./AdminAvailabilityEditor";
 import { AdminDoctorProfileEditor } from "./AdminDoctorProfileEditor";
+import { SuvarnaAdminPanel } from "./SuvarnaAdminPanel";
 
 type BookingRow = {
   reference: string;
@@ -86,7 +87,7 @@ export function VopdAdminConsole() {
   const [customPlans, setCustomPlans] = useState<VopdPlan[]>([]);
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
-  const [section, setSection] = useState<"overview" | "appointments" | "plans" | "availability" | "holidays" | "payments" | "profile">("overview");
+  const [section, setSection] = useState<"overview" | "appointments" | "plans" | "availability" | "holidays" | "payments" | "profile" | "suvarna">("overview");
   const [summary, setSummary] = useState({ total: 0, pending: 0, confirmed: 0, verified_payments: 0, rejected: 0, completed: 0 });
   const [emailProvider, setEmailProvider] = useState<string | null>(null);
   const [planDraft, setPlanDraft] = useState(emptyPlanDraft);
@@ -404,7 +405,7 @@ export function VopdAdminConsole() {
           {([
             ["overview", "Overview"], ["appointments", "Appointments"], ["plans", "Plans & pricing"],
             ["availability", "Clinic availability"], ["holidays", "Holidays & days off"],
-            ["payments", "Payments & history"], ["profile", "Doctor profile"],
+            ["payments", "Payments & history"], ["profile", "Doctor profile"], ["suvarna", "Suvarnaprashan orders"],
           ] as const).map(([key, label]) => (
             <button key={key} type="button" aria-current={section === key ? "page" : undefined}
               onClick={() => { setSection(key); if (key === "appointments") setFilter("all"); if (key === "payments") setFilter("PAYMENT_VERIFICATION_PENDING"); }}
@@ -427,6 +428,7 @@ export function VopdAdminConsole() {
           </section>
         )}
         {section === "availability" && <AdminAvailabilityEditor view="weekly" />}
+        {section === "suvarna" && <SuvarnaAdminPanel />}
         {section === "profile" && <AdminDoctorProfileEditor />}
         {section === "holidays" && <AdminAvailabilityEditor view="dates" />}
 
