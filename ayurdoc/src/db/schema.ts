@@ -205,10 +205,12 @@ export const doctorProfileTranslations = pgTable("doctor_profile_translations", 
 /* ============================ SUVARNAPRASHAN ORDERS ============================ */
 
 /** Single-row product configuration for the shareable Suvarnaprashan order page.
- *  The administrator edits the selling price (and MRP) from the admin console;
- *  customers always pay the price stored here, recomputed on the server. */
+ *  Two variants are sold: regular (the standard monthly drops) and customized
+ *  (Dr. Priyanka creates a formulation specific to the child). Each has its own
+ *  price/MRP; customers always pay the price stored here, recomputed on the server. */
 export const suvarnaProductSettings = pgTable("suvarna_product_settings", {
   id: integer("id").primaryKey(), // always 1
+  // Regular variant
   name: varchar("name", { length: 160 }).notNull(),
   tagline: varchar("tagline", { length: 200 }),
   description: text("description").notNull(),
@@ -216,6 +218,14 @@ export const suvarnaProductSettings = pgTable("suvarna_product_settings", {
   priceMinor: integer("price_minor").notNull(), // current selling price, INR paise
   strikeMinor: integer("strike_minor"), // MRP shown struck-through, INR paise
   active: boolean("active").notNull().default(true),
+  // Customized variant (made specifically for the child)
+  customName: varchar("custom_name", { length: 160 }),
+  customTagline: varchar("custom_tagline", { length: 200 }),
+  customDescription: text("custom_description"),
+  customPackLabel: varchar("custom_pack_label", { length: 120 }),
+  customPriceMinor: integer("custom_price_minor"),
+  customStrikeMinor: integer("custom_strike_minor"),
+  customActive: boolean("custom_active").notNull().default(true),
   updatedBy: varchar("updated_by", { length: 120 }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -250,6 +260,7 @@ export const suvarnaOrders = pgTable(
   {
     id: serial("id").primaryKey(),
     reference: varchar("reference", { length: 24 }).notNull(),
+    variant: varchar("variant", { length: 20 }).notNull().default("regular"), // regular | customized
     productName: varchar("product_name", { length: 160 }).notNull(),
     packLabel: varchar("pack_label", { length: 120 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
