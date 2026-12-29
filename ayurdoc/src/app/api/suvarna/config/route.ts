@@ -5,8 +5,9 @@ import { getProduct } from "@/lib/suvarna/store";
 
 export const dynamic = "force-dynamic";
 
-/** Public product + UPI configuration for the shareable order page. Prices come
- *  from the admin-managed product row; coupon codes are never listed here. */
+/** Public product (both variants) + UPI configuration for the shareable order
+ *  page. Prices come from the admin-managed product row; coupon codes are never
+ *  listed here. UPI settings are shared with appointment booking (VOPD_UPI_*). */
 export async function GET() {
   const dbReady = isDatabaseConfigured();
   let product = null;
@@ -17,11 +18,13 @@ export async function GET() {
       console.error("Suvarnaprashan config failed:", error);
     }
   }
-  // Same UPI configuration source as appointment booking (VOPD_UPI_* env vars).
   const { upi } = publicVopdConfig();
+  const orderingAvailable = Boolean(
+    dbReady && product && (product.regular.active || product.customized.active)
+  );
   return NextResponse.json({
     ok: true,
-    orderingAvailable: Boolean(dbReady && product?.active),
+    orderingAvailable,
     product,
     upi: {
       configured: upi.configured,

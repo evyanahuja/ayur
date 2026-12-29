@@ -56,6 +56,7 @@ export async function POST(request: Request) {
       {
         ok: true,
         reference: order.reference,
+        variant: order.variant,
         status: order.status,
         paymentStatus: order.paymentStatus,
         productName: order.productName,
