@@ -44,6 +44,7 @@ const inr = (minor: number) => formatMinor(minor, "INR");
 function orderRows(order: SuvarnaOrder): [string, string][] {
   return [
     ["Order reference", order.reference],
+    ["Type", order.variant === "customized" ? "Customized — made specifically for the child" : "Regular monthly course"],
     ["Product", `${order.productName} (${order.packLabel})`],
     ["Quantity", String(order.quantity)],
     ["Subtotal", inr(order.subtotalMinor)],

@@ -2,6 +2,8 @@
    price. The browser is never trusted for money: totals are recomputed from
    the stored product price and coupon row on every request. */
 
+import type { ProductVariantId } from "@/content/suvarna";
+
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
 
 const PHONE = /^[+\d][\d\s\-()]{6,18}$/;
@@ -26,6 +28,7 @@ export type OrderInput = {
   pincode: string;
   notes?: string;
   quantity: number;
+  variant: ProductVariantId;
   couponCode?: string;
   website?: string; // honeypot
 };
@@ -59,6 +62,8 @@ export function validateOrder(raw: unknown): ValidationResult<OrderInput> {
   const quantity = Number.isInteger(quantityRaw) ? quantityRaw : NaN;
   if (!quantity || quantity < 1 || quantity > 10) errors.quantity = "Quantity must be between 1 and 10.";
 
+  const variant: ProductVariantId = body.variant === "customized" ? "customized" : "regular";
+
   if (Object.keys(errors).length) return { ok: false, errors };
 
   return {
@@ -77,13 +82,14 @@ export function validateOrder(raw: unknown): ValidationResult<OrderInput> {
       pincode,
       notes: trim(body.notes, 1000) || undefined,
       quantity,
+      variant,
       couponCode: trim(body.couponCode, 40).toUpperCase() || undefined,
       website: trim(body.website, 200) || undefined,
     },
   };
 }
 
-export type ProductInput = {
+export type VariantInput = {
   name: string;
   tagline?: string;
   description: string;
@@ -93,45 +99,63 @@ export type ProductInput = {
   active: boolean;
 };
 
-export function validateProduct(raw: unknown): ValidationResult<ProductInput> {
-  const body = (raw ?? {}) as Record<string, unknown>;
-  const errors: Record<string, string> = {};
+export type ProductInput = {
+  regular: VariantInput;
+  customized: VariantInput;
+};
 
+function validateVariant(raw: unknown, prefix: string, errors: Record<string, string>): VariantInput | null {
+  const body = (raw ?? {}) as Record<string, unknown>;
   const name = trim(body.name, 160);
-  if (name.length < 4) errors.name = "Enter a product name (at least 4 characters).";
+  if (name.length < 4) errors[`${prefix}Name`] = "Enter a product name (at least 4 characters).";
 
   const description = trim(body.description, 2000);
-  if (description.length < 20) errors.description = "Enter a short product description.";
+  if (description.length < 20) errors[`${prefix}Description`] = "Enter a short product description.";
 
   const packLabel = trim(body.packLabel, 120);
-  if (!packLabel) errors.packLabel = "Enter the pack size, e.g. “10 ml bottle • 1 monthly course”.";
+  if (!packLabel) errors[`${prefix}PackLabel`] = "Enter the pack size, e.g. “10 ml bottle • 1 monthly course”.";
 
   const priceRupees = Number(body.priceRupees);
   if (!Number.isFinite(priceRupees) || priceRupees < 1 || priceRupees > 100000) {
-    errors.priceRupees = "Enter a selling price between ₹1 and ₹1,00,000.";
+    errors[`${prefix}Price`] = "Enter a selling price between ₹1 and ₹1,00,000.";
   }
 
   let strikeRupees: number | null = null;
   if (body.strikeRupees !== null && body.strikeRupees !== undefined && body.strikeRupees !== "") {
     strikeRupees = Number(body.strikeRupees);
     if (!Number.isFinite(strikeRupees) || strikeRupees < 0 || strikeRupees > 200000) {
-      errors.strikeRupees = "MRP must be between ₹0 and ₹2,00,000 (or leave it blank).";
+      errors[`${prefix}Strike`] = "MRP must be between ₹0 and ₹2,00,000 (or leave it blank).";
     }
   }
 
-  if (Object.keys(errors).length) return { ok: false, errors };
+  if (Object.keys(errors).some((key) => key.startsWith(prefix))) return null;
   return {
-    ok: true,
-    value: {
-      name,
-      tagline: trim(body.tagline, 200) || undefined,
-      description,
-      packLabel,
-      priceRupees,
-      strikeRupees,
-      active: body.active !== false,
-    },
+    name,
+    tagline: trim(body.tagline, 200) || undefined,
+    description,
+    packLabel,
+    priceRupees,
+    strikeRupees,
+    active: body.active !== false,
   };
+}
+
+export function validateProduct(raw: unknown): ValidationResult<ProductInput> {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+  // The admin posts { regular: {...}, customized: {...} }; the flat single-variant
+  // shape from the first release is accepted as the regular variant for safety.
+  const regularRaw = (body.regular ?? body) as unknown;
+  const customizedRaw = (body.customized ?? null) as unknown;
+
+  const regular = validateVariant(regularRaw, "regular", errors);
+  const customized = customizedRaw ? validateVariant(customizedRaw, "custom", errors) : null;
+  if (!customized) errors.customPrice = "Set a selling price for the customized variant.";
+
+  if (Object.keys(errors).length || !regular || !customized) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value: { regular, customized } };
 }
 
 export type CouponInput = {

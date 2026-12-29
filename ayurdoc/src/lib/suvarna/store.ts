@@ -17,6 +17,7 @@ import {
   DEFAULT_PRODUCT,
   computeDiscount,
   couponLabel,
+  getVariant,
   type CouponPreview,
   type SuvarnaProduct,
 } from "@/content/suvarna";
@@ -44,10 +45,26 @@ export async function ensureSuvarnaSchema(): Promise<void> {
           price_minor integer NOT NULL,
           strike_minor integer,
           active boolean NOT NULL DEFAULT true,
+          custom_name varchar(160),
+          custom_tagline varchar(200),
+          custom_description text,
+          custom_pack_label varchar(120),
+          custom_price_minor integer,
+          custom_strike_minor integer,
+          custom_active boolean NOT NULL DEFAULT true,
           updated_by varchar(120) NOT NULL,
           updated_at timestamptz NOT NULL DEFAULT now()
         )
       `);
+      // Idempotent upgrades for databases created before the customized variant existed.
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_name varchar(160)`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_tagline varchar(200)`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_description text`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_pack_label varchar(120)`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_price_minor integer`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_strike_minor integer`);
+      await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_active boolean NOT NULL DEFAULT true`);
+      await db.execute(sql`ALTER TABLE suvarna_orders ADD COLUMN IF NOT EXISTS variant varchar(20) NOT NULL DEFAULT 'regular'`);
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS suvarna_coupons (
           id serial PRIMARY KEY,
@@ -68,6 +85,7 @@ export async function ensureSuvarnaSchema(): Promise<void> {
         CREATE TABLE IF NOT EXISTS suvarna_orders (
           id serial PRIMARY KEY,
           reference varchar(24) NOT NULL UNIQUE,
+          variant varchar(20) NOT NULL DEFAULT 'regular',
           product_name varchar(160) NOT NULL,
           pack_label varchar(120) NOT NULL,
           quantity integer NOT NULL DEFAULT 1,
@@ -122,20 +140,29 @@ export async function ensureSuvarnaSchema(): Promise<void> {
   return schemaPromise;
 }
 
-/** First-run defaults: the product plus the three example coupons (₹100 off,
- *  ₹200 off, 10% off). Everything stays editable/deletable in the admin. */
+/** First-run defaults: both product variants plus the three example coupons
+ *  (₹100 off, ₹200 off, 10% off). Everything stays editable/deletable in admin. */
 async function seedDefaults(): Promise<void> {
   const [existing] = await db.select({ id: suvarnaProductSettings.id }).from(suvarnaProductSettings).limit(1);
   if (!existing) {
+    const r = DEFAULT_PRODUCT.regular;
+    const c = DEFAULT_PRODUCT.customized;
     await db.insert(suvarnaProductSettings).values({
       id: 1,
-      name: DEFAULT_PRODUCT.name,
-      tagline: DEFAULT_PRODUCT.tagline,
-      description: DEFAULT_PRODUCT.description,
-      packLabel: DEFAULT_PRODUCT.packLabel,
-      priceMinor: DEFAULT_PRODUCT.priceMinor,
-      strikeMinor: DEFAULT_PRODUCT.strikeMinor,
-      active: true,
+      name: r.name!,
+      tagline: r.tagline,
+      description: r.description!,
+      packLabel: r.packLabel!,
+      priceMinor: r.priceMinor,
+      strikeMinor: r.strikeMinor,
+      active: r.active,
+      customName: c.name,
+      customTagline: c.tagline,
+      customDescription: c.description,
+      customPackLabel: c.packLabel,
+      customPriceMinor: c.priceMinor,
+      customStrikeMinor: c.strikeMinor,
+      customActive: c.active,
       updatedBy: "system",
     });
   }
@@ -151,13 +178,27 @@ async function seedDefaults(): Promise<void> {
 
 function toProduct(row: typeof suvarnaProductSettings.$inferSelect): SuvarnaProduct {
   return {
-    name: row.name,
-    tagline: row.tagline,
-    description: row.description,
-    packLabel: row.packLabel,
-    priceMinor: row.priceMinor,
-    strikeMinor: row.strikeMinor,
-    active: row.active,
+    regular: {
+      id: "regular",
+      name: row.name,
+      tagline: row.tagline,
+      description: row.description,
+      packLabel: row.packLabel,
+      priceMinor: row.priceMinor,
+      strikeMinor: row.strikeMinor,
+      active: row.active,
+    },
+    customized: {
+      id: "customized",
+      // Older rows may predate the customized columns; fall back to defaults.
+      name: row.customName ?? DEFAULT_PRODUCT.customized.name,
+      tagline: row.customTagline ?? DEFAULT_PRODUCT.customized.tagline,
+      description: row.customDescription ?? DEFAULT_PRODUCT.customized.description,
+      packLabel: row.customPackLabel ?? DEFAULT_PRODUCT.customized.packLabel,
+      priceMinor: row.customPriceMinor ?? DEFAULT_PRODUCT.customized.priceMinor,
+      strikeMinor: row.customStrikeMinor,
+      active: row.customActive ?? true,
+    },
   };
 }
 
@@ -169,14 +210,23 @@ export async function getProduct(): Promise<SuvarnaProduct> {
 
 export async function updateProduct(input: ProductInput, admin: string): Promise<SuvarnaProduct> {
   await ensureSuvarnaSchema();
+  const r = input.regular;
+  const c = input.customized;
   const values = {
-    name: input.name,
-    tagline: input.tagline ?? null,
-    description: input.description,
-    packLabel: input.packLabel,
-    priceMinor: Math.round(input.priceRupees * 100),
-    strikeMinor: input.strikeRupees != null ? Math.round(input.strikeRupees * 100) : null,
-    active: input.active,
+    name: r.name,
+    tagline: r.tagline ?? null,
+    description: r.description,
+    packLabel: r.packLabel,
+    priceMinor: Math.round(r.priceRupees * 100),
+    strikeMinor: r.strikeRupees != null ? Math.round(r.strikeRupees * 100) : null,
+    active: r.active,
+    customName: c.name,
+    customTagline: c.tagline ?? null,
+    customDescription: c.description,
+    customPackLabel: c.packLabel,
+    customPriceMinor: Math.round(c.priceRupees * 100),
+    customStrikeMinor: c.strikeRupees != null ? Math.round(c.strikeRupees * 100) : null,
+    customActive: c.active,
     updatedBy: admin,
     updatedAt: new Date(),
   };
@@ -264,9 +314,17 @@ export type CreatedOrder = {
 export async function createOrder(input: OrderInput): Promise<CreatedOrder> {
   await ensureSuvarnaSchema();
   const product = await getProduct();
-  if (!product.active) throw new SuvarnaError("Suvarnaprashan orders are currently paused. Please contact the clinic.", "PRODUCT_INACTIVE");
+  const variant = getVariant(product, input.variant);
+  if (!variant.active) {
+    throw new SuvarnaError(
+      input.variant === "customized"
+        ? "Customized Suvarnaprashan ordering is currently paused. Please choose Regular or contact the clinic."
+        : "Suvarnaprashan orders are currently paused. Please contact the clinic.",
+      "PRODUCT_INACTIVE"
+    );
+  }
 
-  const unitPriceMinor = product.priceMinor;
+  const unitPriceMinor = variant.priceMinor;
   const subtotalMinor = unitPriceMinor * input.quantity;
 
   // Coupon validation + redemption happen inside the same transaction as the
@@ -307,36 +365,36 @@ export async function createOrder(input: OrderInput): Promise<CreatedOrder> {
     const totalMinor = Math.max(0, subtotalMinor - discountMinor);
     const freeOrder = totalMinor === 0;
 
-    const [order] = await tx
-      .insert(suvarnaOrders)
-      .values({
-        reference: makeOrderReference(),
-        productName: product.name,
-        packLabel: product.packLabel,
-        quantity: input.quantity,
-        unitPriceMinor,
-        subtotalMinor,
-        couponCode: couponApplied?.code ?? null,
-        discountMinor,
-        totalMinor,
-        customerName: input.customerName,
-        phone: input.phone,
-        email: input.email,
-        childName: input.childName ?? null,
-        childAge: input.childAge ?? null,
-        addressLine1: input.addressLine1,
-        addressLine2: input.addressLine2 ?? null,
-        landmark: input.landmark ?? null,
-        city: input.city,
-        state: input.state,
-        pincode: input.pincode,
-        notes: input.notes ?? null,
-        status: freeOrder ? "CONFIRMED" : "PENDING_PAYMENT",
-        paymentStatus: freeOrder ? "NOT_REQUIRED" : "PENDING",
-        verifiedAt: freeOrder ? new Date() : null,
-        verifiedBy: freeOrder ? "coupon" : null,
-      })
-      .returning();
+    const orderValues: typeof suvarnaOrders.$inferInsert = {
+      reference: makeOrderReference(),
+      variant: variant.id,
+      productName: variant.name ?? product.regular.name,
+      packLabel: variant.packLabel ?? product.regular.packLabel,
+      quantity: input.quantity,
+      unitPriceMinor,
+      subtotalMinor,
+      couponCode: couponApplied?.code ?? null,
+      discountMinor,
+      totalMinor,
+      customerName: input.customerName,
+      phone: input.phone,
+      email: input.email,
+      childName: input.childName ?? null,
+      childAge: input.childAge ?? null,
+      addressLine1: input.addressLine1,
+      addressLine2: input.addressLine2 ?? null,
+      landmark: input.landmark ?? null,
+      city: input.city,
+      state: input.state,
+      pincode: input.pincode,
+      notes: input.notes ?? null,
+      status: freeOrder ? "CONFIRMED" : "PENDING_PAYMENT",
+      paymentStatus: freeOrder ? "NOT_REQUIRED" : "PENDING",
+      verifiedAt: freeOrder ? new Date() : null,
+      verifiedBy: freeOrder ? "coupon" : null,
+    };
+
+    const [order] = await tx.insert(suvarnaOrders).values(orderValues).returning();
 
     return { order, couponApplied, couponError };
   });
@@ -354,6 +412,7 @@ export async function getPublicOrder(reference: string) {
   if (!order) return undefined;
   return {
     reference: order.reference,
+    variant: order.variant,
     productName: order.productName,
     packLabel: order.packLabel,
     quantity: order.quantity,
