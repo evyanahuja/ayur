@@ -28,9 +28,31 @@ async function accessToken(): Promise<string> {
       grant_type: "refresh_token",
     }),
   });
-  const payload = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
+  const payload = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    error_description?: string;
+    error?: string;
+  };
   if (!response.ok || !payload.access_token) {
-    throw new Error(`Google token refresh failed: ${payload.error_description || payload.error || response.status}`);
+    // "Bad Request" alone is not actionable. Google returns an `error` code on
+    // this endpoint; translate the common ones so the admin knows what to fix
+    // (e.g. an expired/revoked refresh token must be re-authorised — no code
+    // change or env-var edit can repair it).
+    const code = (payload.error || "").trim();
+    const hints: Record<string, string> = {
+      invalid_grant:
+        "Google rejected the refresh token (expired or revoked). Re-authorise the app and replace GOOGLE_OAUTH_REFRESH_TOKEN in Netlify.",
+      invalid_client:
+        "Google rejected the OAuth client. Check GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in Netlify.",
+      unauthorized_client:
+        "This OAuth client is not allowed to use the Calendar API. Enable it in Google Cloud Console and re-authorise.",
+      invalid_request:
+        "The token request was malformed. Check that the three GOOGLE_OAUTH_* values are complete and have no stray spaces.",
+    };
+    const detail = payload.error_description || payload.error || `HTTP ${response.status}`;
+    const hint = hints[code.toLowerCase()];
+    throw new Error(`Google token refresh failed: ${detail}.${hint ? ` ${hint}` : ""}`);
   }
   cachedToken = { value: payload.access_token, expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000 };
   return payload.access_token;
