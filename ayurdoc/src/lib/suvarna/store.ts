@@ -64,7 +64,6 @@ export async function ensureSuvarnaSchema(): Promise<void> {
       await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_price_minor integer`);
       await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_strike_minor integer`);
       await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_active boolean NOT NULL DEFAULT true`);
-      await db.execute(sql`ALTER TABLE suvarna_orders ADD COLUMN IF NOT EXISTS variant varchar(20) NOT NULL DEFAULT 'regular'`);
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS suvarna_coupons (
           id serial PRIMARY KEY,
@@ -121,6 +120,7 @@ export async function ensureSuvarnaSchema(): Promise<void> {
           updated_at timestamptz NOT NULL DEFAULT now()
         )
       `);
+      await db.execute(sql`ALTER TABLE suvarna_orders ADD COLUMN IF NOT EXISTS variant varchar(20) NOT NULL DEFAULT 'regular'`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS suvarna_orders_status_idx ON suvarna_orders (status)`);
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS suvarna_payment_screenshots (
@@ -147,32 +147,38 @@ async function seedDefaults(): Promise<void> {
   if (!existing) {
     const r = DEFAULT_PRODUCT.regular;
     const c = DEFAULT_PRODUCT.customized;
-    await db.insert(suvarnaProductSettings).values({
-      id: 1,
-      name: r.name!,
-      tagline: r.tagline,
-      description: r.description!,
-      packLabel: r.packLabel!,
-      priceMinor: r.priceMinor,
-      strikeMinor: r.strikeMinor,
-      active: r.active,
-      customName: c.name,
-      customTagline: c.tagline,
-      customDescription: c.description,
-      customPackLabel: c.packLabel,
-      customPriceMinor: c.priceMinor,
-      customStrikeMinor: c.strikeMinor,
-      customActive: c.active,
-      updatedBy: "system",
-    });
+    await db
+      .insert(suvarnaProductSettings)
+      .values({
+        id: 1,
+        name: r.name!,
+        tagline: r.tagline,
+        description: r.description!,
+        packLabel: r.packLabel!,
+        priceMinor: r.priceMinor,
+        strikeMinor: r.strikeMinor,
+        active: r.active,
+        customName: c.name,
+        customTagline: c.tagline,
+        customDescription: c.description,
+        customPackLabel: c.packLabel,
+        customPriceMinor: c.priceMinor,
+        customStrikeMinor: c.strikeMinor,
+        customActive: c.active,
+        updatedBy: "system",
+      })
+      .onConflictDoNothing();
   }
   const coupons = await db.select({ id: suvarnaCoupons.id }).from(suvarnaCoupons).limit(1);
   if (!coupons.length) {
-    await db.insert(suvarnaCoupons).values([
-      { code: "FIRST100", kind: "fixed", valueMinor: 10000, percent: null, active: true, createdBy: "system" },
-      { code: "SAVE200", kind: "fixed", valueMinor: 20000, percent: null, active: true, createdBy: "system" },
-      { code: "WELCOME10", kind: "percent", valueMinor: null, percent: 10, active: true, createdBy: "system" },
-    ]);
+    await db
+      .insert(suvarnaCoupons)
+      .values([
+        { code: "FIRST100", kind: "fixed", valueMinor: 10000, percent: null, active: true, createdBy: "system" },
+        { code: "SAVE200", kind: "fixed", valueMinor: 20000, percent: null, active: true, createdBy: "system" },
+        { code: "WELCOME10", kind: "percent", valueMinor: null, percent: 10, active: true, createdBy: "system" },
+      ])
+      .onConflictDoNothing();
   }
 }
 
