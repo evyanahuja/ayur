@@ -131,7 +131,7 @@ export function SuvarnaOrderExperience({
           </aside>
 
           {/* Order form — the mobile auto-scroll target */}
-          <section id="order-form" data-patient-enquiry aria-labelledby="order-form-h" className="scroll-mt-24 rounded-3xl border border-forest-900/10 bg-white p-5 shadow-luxe sm:p-7">
+          <section id="order-form" aria-labelledby="order-form-h" className="scroll-mt-24 rounded-3xl border border-forest-900/10 bg-white p-5 shadow-luxe sm:p-7">
             <h2 id="order-form-h" className="font-display text-[22px] text-forest-950">
               {initialReference ? t.form.headingRef : t.form.heading}
             </h2>
