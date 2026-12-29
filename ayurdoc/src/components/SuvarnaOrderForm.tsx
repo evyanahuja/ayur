@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   BadgePercent,
   CheckCircle2,
@@ -11,22 +12,16 @@ import {
   MessageCircle,
   PackageCheck,
   ShieldCheck,
-  Truck,
+  Sparkles,
   Upload,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SITE } from "@/content/site";
 import { formatMinor } from "@/content/vopd";
-
-type Product = {
-  name: string;
-  tagline: string | null;
-  description: string;
-  packLabel: string;
-  priceMinor: number;
-  strikeMinor: number | null;
-  active: boolean;
-};
+import { useLanguage } from "@/i18n/LanguageContext";
+import { suvarnaDict } from "@/i18n/suvarna";
+import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
   configured: boolean;
@@ -41,6 +36,7 @@ type AppliedCoupon = { code: string; label: string; discountMinor: number };
 
 type CreatedOrder = {
   reference: string;
+  variant: ProductVariantId;
   status: string;
   paymentStatus: string;
   productName: string;
@@ -53,8 +49,6 @@ type CreatedOrder = {
   currency: string;
 };
 
-const STEPS = ["Your details", "Review & coupon", "Payment", "Done"];
-
 const inputCls = (invalid?: boolean) =>
   cn(
     "w-full rounded-xl border bg-white px-3.5 py-2.5 text-[14px] text-forest-950 outline-none transition placeholder:text-forest-900/35 focus:border-saffron-500 focus:ring-2 focus:ring-saffron-500/25",
@@ -63,12 +57,16 @@ const inputCls = (invalid?: boolean) =>
 const labelCls = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-forest-800";
 
 export function SuvarnaOrderForm({ initialReference }: { initialReference?: string }) {
-  const [product, setProduct] = useState<Product | null>(null);
+  const { lang } = useLanguage();
+  const t = suvarnaDict(lang);
+
+  const [product, setProduct] = useState<SuvarnaProduct | null>(null);
   const [upi, setUpi] = useState<UpiConfig | null>(null);
   const [orderingAvailable, setOrderingAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const [step, setStep] = useState(0);
+  const [variant, setVariant] = useState<ProductVariantId>("regular");
   const [form, setForm] = useState({
     customerName: "",
     phone: "",
@@ -107,12 +105,14 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
     setErrors((e) => ({ ...e, [key]: "" }));
   };
 
-  const subtotal = useMemo(() => (product ? product.priceMinor * form.quantity : 0), [product, form.quantity]);
+  const activeVariant = product ? product[variant] : null;
+  const unitPrice = activeVariant?.priceMinor ?? 0;
+  const subtotal = useMemo(() => unitPrice * form.quantity, [unitPrice, form.quantity]);
   const previewDiscount = coupon ? Math.min(coupon.discountMinor, subtotal) : 0;
   const previewTotal = Math.max(0, subtotal - previewDiscount);
 
   const applyCoupon = useCallback(
-    async (code: string, quantity: number) => {
+    async (code: string, quantity: number, chosenVariant: ProductVariantId) => {
       const trimmed = code.trim().toUpperCase();
       if (!trimmed) return;
       setCouponBusy(true);
@@ -121,39 +121,37 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
         const response = await fetch("/api/suvarna/coupon", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: trimmed, quantity }),
+          body: JSON.stringify({ code: trimmed, quantity, variant: chosenVariant }),
         });
         const data = await response.json();
         if (!response.ok || !data.ok) {
           setCoupon(null);
-          setCouponMsg(data.error || "That coupon could not be applied.");
+          setCouponMsg(data.error || t.form.couponTitle);
           return;
         }
         setCoupon({ code: data.coupon.code, label: data.coupon.label, discountMinor: data.coupon.discountMinor });
-        setCouponMsg(`Coupon ${data.coupon.code} applied — you save ${formatMinor(data.coupon.discountMinor, "INR")}.`);
+        setCouponMsg(t.form.couponApplied.replace("{code}", data.coupon.code).replace("{amount}", formatMinor(data.coupon.discountMinor, "INR")));
       } catch {
-        setCouponMsg("Could not check that coupon. Please try again.");
+        setCouponMsg(t.form.networkError);
       } finally {
         setCouponBusy(false);
       }
     },
-    []
+    [t]
   );
 
-  // Re-price the coupon when quantity changes so the preview never goes stale.
-  // Guarded by the last priced "code:quantity" key so applying a coupon (which
-  // updates state) never retriggers itself.
+  // Re-price the coupon when quantity or variant changes (guarded against loops).
   const pricedKeyRef = useRef("");
   useEffect(() => {
     if (!coupon) return;
-    const key = `${coupon.code}:${form.quantity}`;
+    const key = `${coupon.code}:${form.quantity}:${variant}`;
     if (pricedKeyRef.current === key) return;
     const timer = setTimeout(() => {
       pricedKeyRef.current = key;
-      void applyCoupon(coupon.code, form.quantity);
+      void applyCoupon(coupon.code, form.quantity, variant);
     }, 0);
     return () => clearTimeout(timer);
-  }, [coupon, form.quantity, applyCoupon]);
+  }, [coupon, form.quantity, variant, applyCoupon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -173,6 +171,7 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
             const o = statusData.order;
             setCreated({
               reference: o.reference,
+              variant: o.variant ?? "regular",
               status: o.status,
               paymentStatus: o.paymentStatus,
               productName: o.productName,
@@ -204,13 +203,13 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
 
   function validateDetails(): boolean {
     const e: Record<string, string> = {};
-    if (form.customerName.trim().length < 2) e.customerName = "Please enter your full name.";
-    if (!/^[+\d][\d\s\-()]{6,18}$/.test(form.phone.trim())) e.phone = "Please enter a valid mobile number.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = "Please enter a valid email — the confirmation is sent there.";
-    if (form.addressLine1.trim().length < 6) e.addressLine1 = "Please enter your house / street address.";
-    if (!form.city.trim()) e.city = "Please enter your city.";
-    if (!form.state.trim()) e.state = "Please enter your state.";
-    if (!/^\d{6}$/.test(form.pincode.trim())) e.pincode = "Please enter a valid 6-digit PIN code.";
+    if (form.customerName.trim().length < 2) e.customerName = t.form.errName;
+    if (!/^[+\d][\d\s\-()]{6,18}$/.test(form.phone.trim())) e.phone = t.form.errPhone;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = t.form.errEmail;
+    if (form.addressLine1.trim().length < 6) e.addressLine1 = t.form.errAddr;
+    if (!form.city.trim()) e.city = t.form.errCity;
+    if (!form.state.trim()) e.state = t.form.errState;
+    if (!/^\d{6}$/.test(form.pincode.trim())) e.pincode = t.form.errPin;
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -222,16 +221,16 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
       const response = await fetch("/api/suvarna/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, couponCode: coupon?.code || undefined }),
+        body: JSON.stringify({ ...form, variant, couponCode: coupon?.code || undefined }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) {
         if (data.errors) {
           setErrors(data.errors);
           setStep(0);
-          setFormError("Please fix the highlighted fields.");
+          setFormError(t.form.fixFields);
         } else {
-          setFormError(data.error || "Could not place your order. Please try again.");
+          setFormError(data.error || t.form.networkError);
         }
         return;
       }
@@ -243,7 +242,7 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
         setStep(2);
       }
     } catch {
-      setFormError("Network error. Please check your connection and try again.");
+      setFormError(t.form.networkError);
     } finally {
       setCreating(false);
     }
@@ -252,8 +251,8 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
   async function submitPayment() {
     if (!created) return;
     const e: Record<string, string> = {};
-    if (payment.payerName.trim().length < 2) e.payerName = "Enter the name of the person who paid.";
-    if (payment.upiReference.trim().length < 6) e.upiReference = "Enter the UPI transaction reference (UTR).";
+    if (payment.payerName.trim().length < 2) e.payerName = t.form.errPayer;
+    if (payment.upiReference.trim().length < 6) e.upiReference = t.form.errUtr;
     setPayErrors(e);
     if (Object.keys(e).length) return;
 
@@ -268,50 +267,52 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
       const data = await response.json();
       if (!response.ok || !data.ok) {
         if (data.errors) setPayErrors(data.errors);
-        else setFormError(data.error || "Could not save the payment details.");
+        else setFormError(data.error || t.form.networkError);
         return;
       }
       setSubmitted(true);
       setStep(3);
     } catch {
-      setFormError("Network error. Please try again.");
+      setFormError(t.form.networkError);
     } finally {
       setPayBusy(false);
     }
   }
 
-  const waShare = `https://wa.me/?text=${encodeURIComponent(
-    `Namaste! You can order Suvarnaprashan drops from Dr. Priyanka Likhar's clinic here: ${typeof window !== "undefined" ? window.location.origin : ""}/suvarnaprashan`
-  )}`;
   const waClinic = `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
     created ? `Namaste, I have a question about my Suvarnaprashan order ${created.reference}.` : "Namaste, I have a question about ordering Suvarnaprashan."
+  )}`;
+  const waShare = `https://wa.me/?text=${encodeURIComponent(
+    `Namaste! Order Suvarnaprashan drops from Dr. Priyanka Likhar's clinic here: ${typeof window !== "undefined" ? window.location.origin : ""}/suvarnaprashan`
   )}`;
 
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-forest-700">
-        <Loader2 className="h-5 w-5 animate-spin text-saffron-600" /> Loading order details…
+        <Loader2 className="h-5 w-5 animate-spin text-saffron-600" /> {t.form.loading}
       </div>
     );
   }
 
-  if (!orderingAvailable || !product) {
+  if (!orderingAvailable || !product || !activeVariant) {
     return (
       <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900">
-        Online ordering is currently unavailable. Please WhatsApp the clinic at{" "}
+        {t.form.unavailable}{" "}
         <a className="font-semibold underline" href={waClinic} target="_blank" rel="noopener noreferrer">
           {SITE.phoneDisplay}
-        </a>{" "}
-        to order Suvarnaprashan.
+        </a>
       </div>
     );
   }
 
+  const stepLabels = t.form.steps;
+
   return (
-    <div>
-      {/* Stepper */}
+    // data-patient-enquiry makes the global FloatingActions slide away while this
+    // form is on screen — the same avoidance logic used by appointment booking.
+    <div data-patient-enquiry>
       <ol className="mb-6 grid grid-cols-4 gap-1.5" aria-label="Order progress">
-        {STEPS.map((label, i) => (
+        {stepLabels.map((label, i) => (
           <li
             key={label}
             aria-current={step === i ? "step" : undefined}
@@ -335,69 +336,138 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
         </p>
       )}
 
-      {/* STEP 1 — details + address */}
+      {/* STEP 0 — variant + details + address */}
       {step === 0 && (
         <div className="space-y-4">
+          {/* Variant choice */}
+          <fieldset>
+            <legend className={labelCls}>{t.variants.heading}</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(["regular", "customized"] as ProductVariantId[]).map((id) => {
+                const v = product[id];
+                const selected = variant === id;
+                const isCustom = id === "customized";
+                return (
+                  <button
+                    type="button"
+                    key={id}
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setVariant(id);
+                      setCoupon(null);
+                      setCouponMsg("");
+                    }}
+                    className={cn(
+                      "rounded-2xl border-2 p-4 text-left transition",
+                      selected ? "border-forest-950 bg-forest-950/[0.03] shadow-sm" : "border-forest-900/10 bg-white hover:border-saffron-500/60"
+                    )}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[14px] font-bold text-forest-950">
+                        {isCustom && <Sparkles className="h-4 w-4 text-saffron-700" />}
+                        {isCustom ? t.variants.customized : t.variants.regular}
+                      </span>
+                      <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full border-2", selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25")}>
+                        {selected && <CheckCircle2 className="h-3.5 w-3.5 text-saffron-300" />}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em] text-saffron-700">
+                      {isCustom ? t.variants.customBadge : t.variants.regularBadge}
+                    </span>
+                    <span className="mt-1.5 block text-[12.5px] leading-relaxed text-forest-800/75">
+                      {isCustom ? t.variants.customDesc : t.variants.regularDesc}
+                    </span>
+                    <span className="mt-2 flex flex-wrap items-baseline gap-1.5">
+                      <span className="text-[17px] font-bold text-forest-950">{formatMinor(v.priceMinor, "INR")}</span>
+                      {v.strikeMinor && v.strikeMinor > v.priceMinor && (
+                        <span className="text-[12.5px] text-forest-900/45 line-through">{formatMinor(v.strikeMinor, "INR")}</span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {variant === "customized" && <p className="mt-2 rounded-xl bg-saffron-500/10 px-3 py-2 text-[12px] leading-relaxed text-forest-800">{t.variants.customNote}</p>}
+          </fieldset>
+
+          {/* Highlighted consultation CTA for unsure customers */}
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-saffron-400/70 bg-gradient-to-r from-saffron-500/15 to-saffron-400/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-saffron-700" />
+              <div>
+                <p className="text-[14px] font-bold text-forest-950">{t.consult.title}</p>
+                <p className="mt-0.5 text-[12.5px] leading-relaxed text-forest-800/80">{t.consult.body}</p>
+              </div>
+            </div>
+            <Link
+              href="/contact"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-saffron-500 px-5 py-2.5 text-[13px] font-bold text-forest-950 shadow-sm transition hover:bg-saffron-400"
+            >
+              {t.consult.cta} →
+            </Link>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelCls} htmlFor="sv-name">Your full name *</label>
-              <input id="sv-name" className={inputCls(Boolean(errors.customerName))} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} autoComplete="name" placeholder="e.g. Priya Sharma" />
+              <label className={labelCls} htmlFor="sv-name">{t.form.fullName}</label>
+              <input id="sv-name" className={inputCls(Boolean(errors.customerName))} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} autoComplete="name" placeholder={t.form.fullNamePh} />
               {errors.customerName && <p className="mt-1 text-xs text-red-600">{errors.customerName}</p>}
             </div>
             <div>
-              <label className={labelCls} htmlFor="sv-phone">Mobile number (WhatsApp) *</label>
-              <input id="sv-phone" className={inputCls(Boolean(errors.phone))} value={form.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" inputMode="tel" placeholder="10-digit mobile number" />
+              <label className={labelCls} htmlFor="sv-phone">{t.form.phone}</label>
+              <input id="sv-phone" className={inputCls(Boolean(errors.phone))} value={form.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" inputMode="tel" placeholder={t.form.phonePh} />
               {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
             </div>
           </div>
           <div>
-            <label className={labelCls} htmlFor="sv-email">Email address *</label>
-            <input id="sv-email" type="email" className={inputCls(Boolean(errors.email))} value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder="Your order confirmation is sent here" />
+            <label className={labelCls} htmlFor="sv-email">{t.form.email}</label>
+            <input id="sv-email" type="email" className={inputCls(Boolean(errors.email))} value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder={t.form.emailPh} />
             {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelCls} htmlFor="sv-child">Child&apos;s name (for dose note)</label>
-              <input id="sv-child" className={inputCls()} value={form.childName} onChange={(e) => set("childName", e.target.value)} placeholder="Optional" />
+              <label className={labelCls} htmlFor="sv-child">{t.form.childName}</label>
+              <input id="sv-child" className={inputCls()} value={form.childName} onChange={(e) => set("childName", e.target.value)} placeholder={t.form.childNamePh} />
             </div>
             <div>
-              <label className={labelCls} htmlFor="sv-age">Child&apos;s age</label>
-              <input id="sv-age" className={inputCls()} value={form.childAge} onChange={(e) => set("childAge", e.target.value)} placeholder="e.g. 4 years" />
+              <label className={labelCls} htmlFor="sv-age">{t.form.childAge}</label>
+              <input id="sv-age" className={inputCls()} value={form.childAge} onChange={(e) => set("childAge", e.target.value)} placeholder={t.form.childAgePh} />
             </div>
           </div>
 
           <fieldset className="space-y-4 rounded-2xl border border-forest-900/10 bg-cream-100/50 p-4">
             <legend className="flex items-center gap-1.5 px-1 text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900">
-              <Truck className="h-4 w-4 text-saffron-700" /> Delivery address
+              <PackageCheck className="h-4 w-4 text-saffron-700" /> {t.form.addressTitle}
             </legend>
             <div>
-              <label className={labelCls} htmlFor="sv-addr1">House no. / street / area *</label>
-              <input id="sv-addr1" className={inputCls(Boolean(errors.addressLine1))} value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} autoComplete="street-address" placeholder="e.g. 42, MG Road, Near…" />
+              <label className={labelCls} htmlFor="sv-addr1">{t.form.addr1}</label>
+              <input id="sv-addr1" className={inputCls(Boolean(errors.addressLine1))} value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} autoComplete="street-address" placeholder={t.form.addr1Ph} />
               {errors.addressLine1 && <p className="mt-1 text-xs text-red-600">{errors.addressLine1}</p>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelCls} htmlFor="sv-addr2">Apartment / locality</label>
+                <label className={labelCls} htmlFor="sv-addr2">{t.form.addr2}</label>
                 <input id="sv-addr2" className={inputCls()} value={form.addressLine2} onChange={(e) => set("addressLine2", e.target.value)} />
               </div>
               <div>
-                <label className={labelCls} htmlFor="sv-landmark">Landmark</label>
+                <label className={labelCls} htmlFor="sv-landmark">{t.form.landmark}</label>
                 <input id="sv-landmark" className={inputCls()} value={form.landmark} onChange={(e) => set("landmark", e.target.value)} />
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className={labelCls} htmlFor="sv-city">City *</label>
+                <label className={labelCls} htmlFor="sv-city">{t.form.city}</label>
                 <input id="sv-city" className={inputCls(Boolean(errors.city))} value={form.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" />
                 {errors.city && <p className="mt-1 text-xs text-red-600">{errors.city}</p>}
               </div>
               <div>
-                <label className={labelCls} htmlFor="sv-state">State *</label>
+                <label className={labelCls} htmlFor="sv-state">{t.form.state}</label>
                 <input id="sv-state" className={inputCls(Boolean(errors.state))} value={form.state} onChange={(e) => set("state", e.target.value)} autoComplete="address-level1" />
                 {errors.state && <p className="mt-1 text-xs text-red-600">{errors.state}</p>}
               </div>
               <div>
-                <label className={labelCls} htmlFor="sv-pin">PIN code *</label>
+                <label className={labelCls} htmlFor="sv-pin">{t.form.pincode}</label>
                 <input id="sv-pin" className={inputCls(Boolean(errors.pincode))} value={form.pincode} onChange={(e) => set("pincode", e.target.value)} autoComplete="postal-code" inputMode="numeric" maxLength={6} placeholder="452001" />
                 {errors.pincode && <p className="mt-1 text-xs text-red-600">{errors.pincode}</p>}
               </div>
@@ -406,16 +476,16 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelCls} htmlFor="sv-qty">Quantity (bottles)</label>
+              <label className={labelCls} htmlFor="sv-qty">{t.form.qty}</label>
               <select id="sv-qty" className={inputCls()} value={form.quantity} onChange={(e) => set("quantity", Number(e.target.value))}>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                  <option key={n} value={n}>{n} bottle{n > 1 ? "s" : ""}</option>
+                  <option key={n} value={n}>{n} {n > 1 ? t.form.bottles : t.form.bottle}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className={labelCls} htmlFor="sv-notes">Anything we should know?</label>
-              <input id="sv-notes" className={inputCls()} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Optional note for the clinic" />
+              <label className={labelCls} htmlFor="sv-notes">{t.form.notes}</label>
+              <input id="sv-notes" className={inputCls()} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder={t.form.notesPh} />
             </div>
           </div>
           <input type="text" name="website" value={form.website} onChange={(e) => set("website", e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden />
@@ -427,25 +497,25 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
             }}
             className="w-full rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900"
           >
-            Continue to review →
+            {t.form.continue}
           </button>
         </div>
       )}
 
-      {/* STEP 2 — review + coupon */}
+      {/* STEP 1 — review + coupon */}
       {step === 1 && (
         <div className="space-y-4">
           <dl className="divide-y divide-forest-900/10 rounded-2xl border border-forest-900/10 bg-white p-4 text-[13.5px]">
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Product</dt>
-              <dd className="text-right font-medium text-forest-950">{product.name}</dd>
+              <dt className="text-forest-700">{t.form.product}</dt>
+              <dd className="text-right font-medium text-forest-950">{activeVariant.name}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Pack</dt>
-              <dd className="text-right text-forest-950">{product.packLabel}</dd>
+              <dt className="text-forest-700">{t.form.pack}</dt>
+              <dd className="text-right text-forest-950">{activeVariant.packLabel}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Deliver to</dt>
+              <dt className="text-forest-700">{t.form.deliverTo}</dt>
               <dd className="text-right text-forest-950">
                 {form.customerName} · {form.phone}
                 <span className="block text-[12px] text-forest-700">
@@ -454,46 +524,38 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
               </dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Price</dt>
-              <dd className="text-right text-forest-950">
-                {formatMinor(product.priceMinor, "INR")} × {form.quantity}
-              </dd>
+              <dt className="text-forest-700">{t.form.price}</dt>
+              <dd className="text-right text-forest-950">{formatMinor(unitPrice, "INR")} × {form.quantity}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Subtotal</dt>
+              <dt className="text-forest-700">{t.form.subtotal}</dt>
               <dd className="text-right font-medium text-forest-950">{formatMinor(subtotal, "INR")}</dd>
             </div>
             {coupon && (
               <div className="flex justify-between gap-4 py-2 text-emerald-800">
-                <dt>Coupon {coupon.code} ({coupon.label})</dt>
+                <dt>{t.form.couponTitle.replace("?", "")} {coupon.code} ({coupon.label})</dt>
                 <dd className="text-right font-semibold">− {formatMinor(previewDiscount, "INR")}</dd>
               </div>
             )}
             <div className="flex justify-between gap-4 py-2">
-              <dt className="font-semibold text-forest-950">Total to pay</dt>
+              <dt className="font-semibold text-forest-950">{t.form.total}</dt>
               <dd className="text-right text-[16px] font-bold text-forest-950">{formatMinor(previewTotal, "INR")}</dd>
             </div>
           </dl>
 
           <div className="rounded-2xl border border-forest-900/10 bg-cream-100/60 p-4">
             <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest-800" htmlFor="sv-coupon">
-              <BadgePercent className="h-4 w-4 text-saffron-700" /> Have a coupon code?
+              <BadgePercent className="h-4 w-4 text-saffron-700" /> {t.form.couponTitle}
             </label>
             <div className="flex gap-2">
-              <input
-                id="sv-coupon"
-                className={cn(inputCls(), "uppercase")}
-                value={couponCode}
-                onChange={(e) => setCouponCode(e.target.value)}
-                placeholder="e.g. FIRST100"
-              />
+              <input id="sv-coupon" className={cn(inputCls(), "uppercase")} value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={t.form.couponPh} />
               <button
                 type="button"
                 disabled={couponBusy || !couponCode.trim()}
-                onClick={() => void applyCoupon(couponCode, form.quantity)}
+                onClick={() => void applyCoupon(couponCode, form.quantity, variant)}
                 className="shrink-0 rounded-xl bg-forest-950 px-4 py-2.5 text-[13px] font-semibold text-cream-50 transition hover:bg-forest-900 disabled:opacity-50"
               >
-                {couponBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                {couponBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : t.form.apply}
               </button>
               {coupon && (
                 <button
@@ -505,7 +567,7 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
                   }}
                   className="shrink-0 rounded-xl border border-forest-900/15 px-3 py-2.5 text-[13px] font-medium text-forest-800"
                 >
-                  Remove
+                  {t.form.remove}
                 </button>
               )}
             </div>
@@ -514,7 +576,7 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
 
           <div className="flex gap-2">
             <button type="button" onClick={() => setStep(0)} className="rounded-full border border-forest-900/20 px-5 py-3 text-sm font-semibold text-forest-900">
-              ← Back
+              {t.form.back}
             </button>
             <button
               type="button"
@@ -523,36 +585,36 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
               className="flex flex-1 items-center justify-center gap-2 rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900 disabled:opacity-60"
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
-              {creating ? "Placing order…" : previewTotal === 0 ? "Place order (no payment needed)" : `Place order — pay ${formatMinor(previewTotal, "INR")}`}
+              {creating ? t.form.submitting : previewTotal === 0 ? t.form.placeOrderFree : t.form.placeOrder.replace("{amount}", formatMinor(previewTotal, "INR"))}
             </button>
           </div>
           <p className="flex items-center gap-1.5 text-[12px] text-forest-700/75">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
-            No payment is taken on this page. You pay by UPI on the next step and your order is confirmed after the clinic verifies it.
+            {t.form.noChargeNote}
           </p>
         </div>
       )}
 
-      {/* STEP 3 — payment */}
+      {/* STEP 2 — payment */}
       {step === 2 && created && (
         <div className="space-y-4">
           <dl className="divide-y divide-forest-900/10 rounded-2xl border border-forest-900/10 bg-white p-4 text-[13.5px]">
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Order reference</dt>
+              <dt className="text-forest-700">{t.form.orderRef}</dt>
               <dd className="font-mono font-semibold text-forest-950">{created.reference}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Product</dt>
+              <dt className="text-forest-700">{t.form.productLabel}</dt>
               <dd className="text-right text-forest-950">{created.productName} × {created.quantity}</dd>
             </div>
             {created.discountMinor > 0 && (
               <div className="flex justify-between gap-4 py-2 text-emerald-800">
-                <dt>Coupon savings{created.couponCode ? ` (${created.couponCode})` : ""}</dt>
+                <dt>{t.form.couponSavings}{created.couponCode ? ` (${created.couponCode})` : ""}</dt>
                 <dd className="text-right font-semibold">− {formatMinor(created.discountMinor, "INR")}</dd>
               </div>
             )}
             <div className="flex justify-between gap-4 py-2">
-              <dt className="font-semibold text-forest-950">Amount to pay</dt>
+              <dt className="font-semibold text-forest-950">{t.form.amountToPay}</dt>
               <dd className="text-right text-[16px] font-bold text-forest-950">{formatMinor(created.totalMinor, "INR")}</dd>
             </div>
           </dl>
@@ -563,14 +625,14 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
 
           <div className="rounded-2xl border border-saffron-500/30 bg-cream-100 p-4">
             <p className="flex items-center gap-2 font-semibold text-forest-950">
-              <CreditCard className="h-4 w-4 text-saffron-700" /> Pay by UPI
+              <CreditCard className="h-4 w-4 text-saffron-700" /> {t.form.payByUpi}
             </p>
             {upi?.configured ? (
               <div className="mt-3 grid gap-4 sm:grid-cols-[168px_1fr]">
                 <div className="rounded-xl border border-forest-900/10 bg-white p-2">
                   <Image
                     src={upi.qrImagePath || `/api/suvarna/orders/${created.reference}/upi-qr`}
-                    alt={`UPI QR code — pay ${formatMinor(created.totalMinor, "INR")} to ${upi.beneficiaryName} with reference ${created.reference}`}
+                    alt={`UPI QR — ${formatMinor(created.totalMinor, "INR")} — ${upi.beneficiaryName} — ${created.reference}`}
                     width={168}
                     height={168}
                     className="h-auto w-full rounded-lg object-contain"
@@ -579,56 +641,47 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
                   />
                 </div>
                 <div className="text-[13px] leading-relaxed text-forest-900/85">
-                  <p><span className="font-semibold">Beneficiary:</span> {upi.beneficiaryName}</p>
-                  <p className="mt-1"><span className="font-semibold">UPI ID:</span> {upi.upiId}</p>
-                  <p className="mt-1">
-                    <span className="font-semibold">Amount:</span> {formatMinor(created.totalMinor, "INR")}
-                  </p>
-                  <p className="mt-1"><span className="font-semibold">Mention:</span> {created.reference}</p>
-                  {(upi.instructions?.length ? upi.instructions : []).map((line) => (
+                  <p><span className="font-semibold">{t.form.beneficiary}</span> {upi.beneficiaryName}</p>
+                  <p className="mt-1"><span className="font-semibold">{t.form.upiId}</span> {upi.upiId}</p>
+                  <p className="mt-1"><span className="font-semibold">{t.form.amount}</span> {formatMinor(created.totalMinor, "INR")}</p>
+                  <p className="mt-1"><span className="font-semibold">{t.form.mention}</span> {created.reference}</p>
+                  {(upi.instructions?.length ? upi.instructions : t.form.payInstructions).map((line) => (
                     <p key={line} className="mt-2 text-[12px] text-forest-700/80">{line}</p>
                   ))}
                 </div>
               </div>
             ) : (
               <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
-                Share your order reference <strong>{created.reference}</strong> on WhatsApp (
-                <a className="font-semibold underline" href={waClinic} target="_blank" rel="noopener noreferrer">chat now</a>
-                ) or call <a className="font-semibold underline" href={`tel:${SITE.phoneHref}`}>{SITE.phoneDisplay}</a> to receive the verified UPI QR and pay.
+                {t.form.noUpiPrefix} <strong>{created.reference}</strong> {t.form.noUpiMid}
+                <a className="font-semibold underline" href={waClinic} target="_blank" rel="noopener noreferrer">{t.form.chatNow}</a>
+                {t.form.noUpiSuffix}{" "}
+                <a className="font-semibold underline" href={`tel:${SITE.phoneHref}`}>{SITE.phoneDisplay}</a> {t.form.noUpiEnd}
               </p>
             )}
             {upi?.configured && upi.demo && (
-              <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-medium text-amber-900">
-                Demo UPI configuration is active — do not send real money to this QR.
-              </p>
+              <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-medium text-amber-900">{t.form.demoWarn}</p>
             )}
           </div>
 
           <div className="space-y-3 rounded-2xl border border-forest-900/10 bg-white p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelCls} htmlFor="sv-payer">Name of the person who paid *</label>
+                <label className={labelCls} htmlFor="sv-payer">{t.form.payerName}</label>
                 <input id="sv-payer" className={inputCls(Boolean(payErrors.payerName))} value={payment.payerName} onChange={(e) => setPayment((p) => ({ ...p, payerName: e.target.value }))} />
                 {payErrors.payerName && <p className="mt-1 text-xs text-red-600">{payErrors.payerName}</p>}
               </div>
               <div>
-                <label className={labelCls} htmlFor="sv-utr">UPI transaction reference (UTR) *</label>
-                <input id="sv-utr" className={inputCls(Boolean(payErrors.upiReference))} value={payment.upiReference} onChange={(e) => setPayment((p) => ({ ...p, upiReference: e.target.value }))} placeholder="12-digit UTR / Ref No." />
+                <label className={labelCls} htmlFor="sv-utr">{t.form.utr}</label>
+                <input id="sv-utr" className={inputCls(Boolean(payErrors.upiReference))} value={payment.upiReference} onChange={(e) => setPayment((p) => ({ ...p, upiReference: e.target.value }))} placeholder={t.form.utrPh} />
                 {payErrors.upiReference && <p className="mt-1 text-xs text-red-600">{payErrors.upiReference}</p>}
               </div>
             </div>
             <div>
-              <label className={labelCls} htmlFor="sv-shot">Payment screenshot (optional)</label>
+              <label className={labelCls} htmlFor="sv-shot">{t.form.screenshot}</label>
               <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-saffron-500/50 bg-cream-100/60 px-4 py-3 text-[13px] text-forest-800 hover:bg-cream-100">
                 <Upload className="h-4 w-4 shrink-0" />
-                <span className="truncate">{screenshot ? screenshot.name : "Choose a PNG / JPG screenshot (max 2 MB)"}</span>
-                <input
-                  id="sv-shot"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => setScreenshot(e.target.files?.[0] ?? null)}
-                />
+                <span className="truncate">{screenshot ? screenshot.name : t.form.screenshotChoose}</span>
+                <input id="sv-shot" type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setScreenshot(e.target.files?.[0] ?? null)} />
               </label>
             </div>
             <button
@@ -638,16 +691,14 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
               className="flex w-full items-center justify-center gap-2 rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900 disabled:opacity-60"
             >
               {payBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-              {payBusy ? "Submitting…" : "I have paid — submit payment details"}
+              {payBusy ? t.form.submitting : t.form.submitPayment}
             </button>
-            <p className="text-center text-[12px] text-forest-700/75">
-              Your order is confirmed only after the clinic verifies this payment in its account.
-            </p>
+            <p className="text-center text-[12px] text-forest-700/75">{t.form.verifyNote}</p>
           </div>
         </div>
       )}
 
-      {/* STEP 4 — done */}
+      {/* STEP 3 — done */}
       {step === 3 && created && (
         <div className="space-y-4 text-center">
           <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-700">
@@ -655,54 +706,46 @@ export function SuvarnaOrderForm({ initialReference }: { initialReference?: stri
           </span>
           {created.status === "CONFIRMED" || created.totalMinor === 0 ? (
             <>
-              <h3 className="font-display text-2xl text-forest-950">Order confirmed 🎉</h3>
+              <h3 className="font-display text-2xl text-forest-950">{t.form.confirmedTitle}</h3>
               <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/75">
-                {created.totalMinor === 0
-                  ? "Your coupon covered the full amount — no payment was needed. A confirmation email has been sent to you."
-                  : "Your payment has been verified and your order is confirmed. A confirmation email has been sent to you."}{" "}
-                The clinic will dispatch your order shortly and share tracking details.
+                {created.totalMinor === 0 ? t.form.confirmedBodyFree : t.form.confirmedBodyPaid}
               </p>
             </>
           ) : (
             <>
-              <h3 className="font-display text-2xl text-forest-950">Payment details received</h3>
-              <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/75">
-                Thank you! We have received your payment details for order <strong className="font-mono">{created.reference}</strong>.
-                The clinic will verify the payment in its bank/UPI account and email your <strong>order confirmation</strong> as soon as it is verified — usually within a few working hours.
-              </p>
+              <h3 className="font-display text-2xl text-forest-950">{t.form.receivedTitle}</h3>
+              <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/75">{t.form.receivedBody.replace("{ref}", created.reference)}</p>
             </>
           )}
           <dl className="mx-auto max-w-md divide-y divide-forest-900/10 rounded-2xl border border-forest-900/10 bg-white p-4 text-left text-[13.5px]">
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Order reference</dt>
+              <dt className="text-forest-700">{t.form.orderRef}</dt>
               <dd className="font-mono font-semibold text-forest-950">{created.reference}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Product</dt>
+              <dt className="text-forest-700">{t.form.productLabel}</dt>
               <dd className="text-right text-forest-950">{created.productName} × {created.quantity}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Order total</dt>
+              <dt className="text-forest-700">{t.form.amountToPay}</dt>
               <dd className="text-right font-semibold text-forest-950">{formatMinor(created.totalMinor, "INR")}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2">
-              <dt className="text-forest-700">Status</dt>
+              <dt className="text-forest-700">{t.form.statusLabel}</dt>
               <dd className="text-right font-semibold text-amber-800">
-                {created.status === "CONFIRMED" || created.totalMinor === 0 ? "Confirmed" : "Payment verification pending"}
+                {created.status === "CONFIRMED" || created.totalMinor === 0 ? t.form.statusConfirmed : t.form.statusPending}
               </dd>
             </div>
           </dl>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <a href={waClinic} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-4 py-2.5 text-[13px] font-semibold text-white">
-              <MessageCircle className="h-4 w-4" /> Ask on WhatsApp
+              <MessageCircle className="h-4 w-4" /> {t.form.askWhatsapp}
             </a>
             <a href={waShare} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/20 px-4 py-2.5 text-[13px] font-semibold text-forest-900">
-              Share this order page
+              {t.form.sharePage}
             </a>
           </div>
-          <p className="text-[12px] text-forest-700/70">
-            Save your reference <strong>{created.reference}</strong> — you can reopen this page anytime with it to check your order status.
-          </p>
+          <p className="text-[12px] text-forest-700/70">{t.form.saveRef.replace("{ref}", created.reference)}</p>
         </div>
       )}
     </div>

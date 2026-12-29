@@ -6,14 +6,19 @@ import { cn } from "@/lib/cn";
 import { formatClinicDateTime, formatMinor } from "@/content/vopd";
 import { formatIsoDateToDDMMYYYY } from "@/content/vopd";
 
-type Product = {
+type VariantForm = {
   name: string;
-  tagline: string | null;
+  tagline: string;
   description: string;
   packLabel: string;
-  priceMinor: number;
-  strikeMinor: number | null;
+  priceRupees: string;
+  strikeRupees: string;
   active: boolean;
+};
+
+type Product = {
+  regular: { name: string; tagline: string | null; description: string; packLabel: string; priceMinor: number; strikeMinor: number | null; active: boolean };
+  customized: { name: string; tagline: string | null; description: string; packLabel: string; priceMinor: number; strikeMinor: number | null; active: boolean };
 };
 
 type Coupon = {
@@ -31,6 +36,7 @@ type Coupon = {
 type Order = {
   id: number;
   reference: string;
+  variant: string;
   productName: string;
   packLabel: string;
   quantity: number;
@@ -73,6 +79,8 @@ const STATUS_STYLES: Record<string, string> = {
 const inputCls = "w-full rounded-xl border border-forest-900/15 bg-white px-3 py-2 text-sm text-forest-950 outline-none focus:border-saffron-500";
 const labelCls = "mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-forest-800";
 
+const emptyVariant = (): VariantForm => ({ name: "", tagline: "", description: "", packLabel: "", priceRupees: "", strikeRupees: "", active: true });
+
 export function SuvarnaAdminPanel() {
   const [product, setProduct] = useState<Product | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -84,7 +92,10 @@ export function SuvarnaAdminPanel() {
   const [notice, setNotice] = useState("");
   const [selectedRef, setSelectedRef] = useState<string | null>(null);
 
-  const [priceForm, setPriceForm] = useState({ name: "", tagline: "", description: "", packLabel: "", priceRupees: "", strikeRupees: "", active: true });
+  const [priceForm, setPriceForm] = useState<{ regular: VariantForm; customized: VariantForm }>({
+    regular: emptyVariant(),
+    customized: emptyVariant(),
+  });
   const [couponForm, setCouponForm] = useState({ code: "", kind: "fixed" as "fixed" | "percent", valueRupees: "", percent: "", maxUses: "", expiresAt: "" });
   const [trackingDraft, setTrackingDraft] = useState("");
 
@@ -103,15 +114,16 @@ export function SuvarnaAdminPanel() {
       setUpiConfigured(data.upiConfigured !== false);
       setEmailProvider(data.emailProvider ?? null);
       if (data.product) {
-        setPriceForm({
-          name: data.product.name ?? "",
-          tagline: data.product.tagline ?? "",
-          description: data.product.description ?? "",
-          packLabel: data.product.packLabel ?? "",
-          priceRupees: data.product.priceMinor != null ? String(data.product.priceMinor / 100) : "",
-          strikeRupees: data.product.strikeMinor != null ? String(data.product.strikeMinor / 100) : "",
-          active: data.product.active !== false,
+        const toForm = (v: Product["regular"]): VariantForm => ({
+          name: v.name ?? "",
+          tagline: v.tagline ?? "",
+          description: v.description ?? "",
+          packLabel: v.packLabel ?? "",
+          priceRupees: v.priceMinor != null ? String(v.priceMinor / 100) : "",
+          strikeRupees: v.strikeMinor != null ? String(v.strikeMinor / 100) : "",
+          active: v.active !== false,
         });
+        setPriceForm({ regular: toForm(data.product.regular), customized: toForm(data.product.customized) });
       }
     } catch {
       setNotice("Network error while loading Suvarnaprashan settings.");
@@ -125,6 +137,10 @@ export function SuvarnaAdminPanel() {
     return () => clearTimeout(timer);
   }, [load]);
 
+  function setVariant(key: "regular" | "customized", patch: Partial<VariantForm>) {
+    setPriceForm((f) => ({ ...f, [key]: { ...f[key], ...patch } }));
+  }
+
   async function saveProduct() {
     setBusy(true);
     setNotice("");
@@ -133,19 +149,30 @@ export function SuvarnaAdminPanel() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: priceForm.name,
-          tagline: priceForm.tagline,
-          description: priceForm.description,
-          packLabel: priceForm.packLabel,
-          priceRupees: Number(priceForm.priceRupees),
-          strikeRupees: priceForm.strikeRupees === "" ? null : Number(priceForm.strikeRupees),
-          active: priceForm.active,
+          regular: {
+            name: priceForm.regular.name,
+            tagline: priceForm.regular.tagline,
+            description: priceForm.regular.description,
+            packLabel: priceForm.regular.packLabel,
+            priceRupees: Number(priceForm.regular.priceRupees),
+            strikeRupees: priceForm.regular.strikeRupees === "" ? null : Number(priceForm.regular.strikeRupees),
+            active: priceForm.regular.active,
+          },
+          customized: {
+            name: priceForm.customized.name,
+            tagline: priceForm.customized.tagline,
+            description: priceForm.customized.description,
+            packLabel: priceForm.customized.packLabel,
+            priceRupees: Number(priceForm.customized.priceRupees),
+            strikeRupees: priceForm.customized.strikeRupees === "" ? null : Number(priceForm.customized.strikeRupees),
+            active: priceForm.customized.active,
+          },
         }),
       });
       const data = await response.json();
       if (!data.ok) throw new Error(data.error || "Could not save.");
       setProduct(data.product);
-      setNotice(`Product saved. Customers now see ${data.product.name} at ${formatMinor(data.product.priceMinor, "INR")}.`);
+      setNotice(`Product saved — Regular ${formatMinor(data.product.regular.priceMinor, "INR")} · Customized ${formatMinor(data.product.customized.priceMinor, "INR")}.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not save the product.");
     } finally {
@@ -230,11 +257,48 @@ export function SuvarnaAdminPanel() {
   const selected = orders.find((o) => o.reference === selectedRef) ?? null;
   const pendingCount = orders.filter((o) => o.status === "PAYMENT_VERIFICATION_PENDING").length;
 
+  const variantEditor = (key: "regular" | "customized", title: string, hint: string) => (
+    <div className="rounded-2xl border border-forest-900/10 bg-cream-50/50 p-4">
+      <p className="text-[13px] font-bold text-forest-950">{title}</p>
+      <p className="mt-0.5 text-[11.5px] text-forest-700/75">{hint}</p>
+      <div className="mt-3 grid gap-3">
+        <div>
+          <label className={labelCls}>Product name</label>
+          <input className={inputCls} value={priceForm[key].name} onChange={(e) => setVariant(key, { name: e.target.value })} />
+        </div>
+        <div>
+          <label className={labelCls}>Pack label</label>
+          <input className={inputCls} value={priceForm[key].packLabel} onChange={(e) => setVariant(key, { packLabel: e.target.value })} placeholder="10 ml bottle • 1 monthly course" />
+        </div>
+        <div>
+          <label className={labelCls}>Tagline</label>
+          <input className={inputCls} value={priceForm[key].tagline} onChange={(e) => setVariant(key, { tagline: e.target.value })} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelCls}>Selling price (₹) *</label>
+            <input className={inputCls} inputMode="decimal" value={priceForm[key].priceRupees} onChange={(e) => setVariant(key, { priceRupees: e.target.value })} placeholder="1499" />
+          </div>
+          <div>
+            <label className={labelCls}>MRP (₹, optional)</label>
+            <input className={inputCls} inputMode="decimal" value={priceForm[key].strikeRupees} onChange={(e) => setVariant(key, { strikeRupees: e.target.value })} placeholder="1999" />
+          </div>
+        </div>
+        <div>
+          <label className={labelCls}>Description</label>
+          <textarea className={inputCls} rows={3} value={priceForm[key].description} onChange={(e) => setVariant(key, { description: e.target.value })} />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-forest-900">
+          <input type="checkbox" checked={priceForm[key].active} onChange={(e) => setVariant(key, { active: e.target.checked })} className="h-4 w-4 accent-forest-900" />
+          Selling this variant (uncheck to pause it)
+        </label>
+      </div>
+    </div>
+  );
+
   return (
     <div className="mt-6 space-y-6">
-      {notice && (
-        <p role="status" className="rounded-xl bg-cream-100 px-4 py-3 text-sm text-forest-900">{notice}</p>
-      )}
+      {notice && <p role="status" className="rounded-xl bg-cream-100 px-4 py-3 text-sm text-forest-900">{notice}</p>}
       {!upiConfigured && (
         <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
           UPI is not configured (VOPD_UPI_ID / VOPD_UPI_NAME missing) — customers will be asked to WhatsApp the clinic for the payment QR.
@@ -249,42 +313,14 @@ export function SuvarnaAdminPanel() {
         <p className="flex items-center gap-2 text-sm text-forest-700"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
       )}
 
-      {/* Product & price */}
+      {/* Product & prices — both variants */}
       <section className="rounded-2xl border border-forest-900/10 bg-white p-5">
         <h2 className="flex items-center gap-2 font-display text-[19px] text-forest-950">
-          <Package className="h-5 w-5 text-saffron-700" /> Product & price — shown on /suvarnaprashan
+          <Package className="h-5 w-5 text-saffron-700" /> Product &amp; prices — shown on /suvarnaprashan
         </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={labelCls}>Product name</label>
-            <input className={inputCls} value={priceForm.name} onChange={(e) => setPriceForm((f) => ({ ...f, name: e.target.value }))} />
-          </div>
-          <div>
-            <label className={labelCls}>Pack label</label>
-            <input className={inputCls} value={priceForm.packLabel} onChange={(e) => setPriceForm((f) => ({ ...f, packLabel: e.target.value }))} placeholder="10 ml bottle • 1 monthly course" />
-          </div>
-          <div>
-            <label className={labelCls}>Tagline</label>
-            <input className={inputCls} value={priceForm.tagline} onChange={(e) => setPriceForm((f) => ({ ...f, tagline: e.target.value }))} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Selling price (₹) *</label>
-              <input className={inputCls} inputMode="decimal" value={priceForm.priceRupees} onChange={(e) => setPriceForm((f) => ({ ...f, priceRupees: e.target.value }))} placeholder="1499" />
-            </div>
-            <div>
-              <label className={labelCls}>MRP (₹, optional)</label>
-              <input className={inputCls} inputMode="decimal" value={priceForm.strikeRupees} onChange={(e) => setPriceForm((f) => ({ ...f, strikeRupees: e.target.value }))} placeholder="1999" />
-            </div>
-          </div>
-          <div className="sm:col-span-2">
-            <label className={labelCls}>Description</label>
-            <textarea className={inputCls} rows={3} value={priceForm.description} onChange={(e) => setPriceForm((f) => ({ ...f, description: e.target.value }))} />
-          </div>
-          <label className="flex items-center gap-2 text-sm text-forest-900">
-            <input type="checkbox" checked={priceForm.active} onChange={(e) => setPriceForm((f) => ({ ...f, active: e.target.checked }))} className="h-4 w-4 accent-forest-900" />
-            Ordering active (uncheck to pause orders)
-          </label>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {variantEditor("regular", "Regular Suvarnaprashan", "Standard monthly drops at the normal clinic price.")}
+          {variantEditor("customized", "Customized Suvarnaprashan", "Dr. Priyanka creates it specifically for the child — separate price.")}
         </div>
         <button
           type="button"
@@ -292,12 +328,14 @@ export function SuvarnaAdminPanel() {
           onClick={() => void saveProduct()}
           className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-forest-950 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
         >
-          <Save className="h-3.5 w-3.5" /> Save product & price
+          <Save className="h-3.5 w-3.5" /> Save both variants &amp; prices
         </button>
         {product && (
           <p className="mt-3 text-[12.5px] text-forest-700">
-            Live now: <strong>{product.name}</strong> at <strong>{formatMinor(product.priceMinor, "INR")}</strong>
-            {product.strikeMinor ? ` (MRP ${formatMinor(product.strikeMinor, "INR")})` : ""} · {product.active ? "ordering active" : "ordering paused"}
+            Live now — Regular <strong>{formatMinor(product.regular.priceMinor, "INR")}</strong>
+            {product.regular.strikeMinor ? ` (MRP ${formatMinor(product.regular.strikeMinor, "INR")})` : ""} · Customized{" "}
+            <strong>{formatMinor(product.customized.priceMinor, "INR")}</strong>
+            {product.customized.strikeMinor ? ` (MRP ${formatMinor(product.customized.strikeMinor, "INR")})` : ""}.
           </p>
         )}
       </section>
@@ -307,7 +345,7 @@ export function SuvarnaAdminPanel() {
         <h2 className="flex items-center gap-2 font-display text-[19px] text-forest-950">
           <BadgePercent className="h-5 w-5 text-saffron-700" /> Coupons
         </h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label className={labelCls}>Code</label>
             <input className={cn(inputCls, "uppercase")} value={couponForm.code} onChange={(e) => setCouponForm((f) => ({ ...f, code: e.target.value }))} placeholder="FIRST100" />
@@ -330,15 +368,13 @@ export function SuvarnaAdminPanel() {
               <input className={inputCls} inputMode="numeric" value={couponForm.percent} onChange={(e) => setCouponForm((f) => ({ ...f, percent: e.target.value }))} placeholder="10" />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className={labelCls}>Max uses</label>
-              <input className={inputCls} inputMode="numeric" value={couponForm.maxUses} onChange={(e) => setCouponForm((f) => ({ ...f, maxUses: e.target.value }))} placeholder="∞" />
-            </div>
-            <div>
-              <label className={labelCls}>Expires</label>
-              <input className={inputCls} type="date" value={couponForm.expiresAt} onChange={(e) => setCouponForm((f) => ({ ...f, expiresAt: e.target.value }))} />
-            </div>
+          <div>
+            <label className={labelCls}>Max uses</label>
+            <input className={inputCls} inputMode="numeric" value={couponForm.maxUses} onChange={(e) => setCouponForm((f) => ({ ...f, maxUses: e.target.value }))} placeholder="∞" />
+          </div>
+          <div>
+            <label className={labelCls}>Expires</label>
+            <input className={inputCls} type="date" value={couponForm.expiresAt} onChange={(e) => setCouponForm((f) => ({ ...f, expiresAt: e.target.value }))} />
           </div>
         </div>
         <button
@@ -398,11 +434,12 @@ export function SuvarnaAdminPanel() {
           Orders {pendingCount > 0 && <span className="ml-2 rounded-full bg-orange-100 px-2.5 py-0.5 text-[12px] font-bold text-orange-900">{pendingCount} awaiting verification</span>}
         </h2>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-[13px]">
+          <table className="w-full min-w-[820px] text-left text-[13px]">
             <thead>
               <tr className="border-b border-forest-900/10 text-forest-700">
                 <th className="py-2 pr-3 font-semibold">Reference</th>
                 <th className="py-2 pr-3 font-semibold">Placed</th>
+                <th className="py-2 pr-3 font-semibold">Type</th>
                 <th className="py-2 pr-3 font-semibold">Customer</th>
                 <th className="py-2 pr-3 font-semibold">Qty</th>
                 <th className="py-2 pr-3 font-semibold">Total</th>
@@ -416,6 +453,11 @@ export function SuvarnaAdminPanel() {
                 <tr key={order.id} className="border-b border-forest-900/5">
                   <td className="py-2 pr-3 font-mono text-[12px] font-semibold">{order.reference}</td>
                   <td className="py-2 pr-3 whitespace-nowrap">{formatClinicDateTime(order.createdAt)}</td>
+                  <td className="py-2 pr-3">
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-bold", order.variant === "customized" ? "bg-saffron-500/20 text-saffron-800" : "bg-forest-100 text-forest-900")}>
+                      {order.variant === "customized" ? "Customized" : "Regular"}
+                    </span>
+                  </td>
                   <td className="py-2 pr-3">{order.customerName}<span className="block text-[11px] text-forest-700">{order.phone}</span></td>
                   <td className="py-2 pr-3">{order.quantity}</td>
                   <td className="py-2 pr-3 font-semibold">{formatMinor(order.totalMinor, "INR")}</td>
@@ -431,7 +473,7 @@ export function SuvarnaAdminPanel() {
                 </tr>
               ))}
               {orders.length === 0 && (
-                <tr><td colSpan={8} className="py-3 text-forest-700">No orders yet. Share /suvarnaprashan with customers to receive orders here.</td></tr>
+                <tr><td colSpan={9} className="py-3 text-forest-700">No orders yet. Share /suvarnaprashan with customers to receive orders here.</td></tr>
               )}
             </tbody>
           </table>
@@ -447,6 +489,7 @@ export function SuvarnaAdminPanel() {
             </div>
             <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-2">
               {([
+                ["Type", selected.variant === "customized" ? "Customized — made specifically for the child" : "Regular monthly course"],
                 ["Customer", `${selected.customerName} · ${selected.phone}`],
                 ["Email", selected.email],
                 ["Child", selected.childName ? `${selected.childName}${selected.childAge ? ` (${selected.childAge})` : ""}` : "—"],
@@ -478,7 +521,7 @@ export function SuvarnaAdminPanel() {
               {selected.status === "PAYMENT_VERIFICATION_PENDING" && (
                 <>
                   <button type="button" disabled={busy} onClick={() => void orderAction(selected.reference, "verify")} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-[12.5px] font-semibold text-white disabled:opacity-50">
-                    <CheckCircle2 className="h-4 w-4" /> Verify payment — confirm order & email customer
+                    <CheckCircle2 className="h-4 w-4" /> Verify payment — confirm order &amp; email customer
                   </button>
                   <button
                     type="button"

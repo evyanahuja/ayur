@@ -1,12 +1,15 @@
-/* Suvarnaprashan order page domain: product defaults, coupon maths and order
+/* Suvarnaprashan order page domain: product variants, coupon maths and order
    references. Pure module — safe on server routes and client components.
    Money is always integer paise (INR); display uses formatMinor from vopd. */
 
 export const SUVARNA_ORDER_PATH = "/suvarnaprashan";
 
 export type CouponKind = "fixed" | "percent";
+export type ProductVariantId = "regular" | "customized";
 
-export type SuvarnaProduct = {
+export type ProductVariant = {
+  id: ProductVariantId;
+  /** Admin-edited variant name; the customer UI may show its own i18n label instead. */
   name: string;
   tagline: string | null;
   description: string;
@@ -16,16 +19,45 @@ export type SuvarnaProduct = {
   active: boolean;
 };
 
-export const DEFAULT_PRODUCT: SuvarnaProduct = {
-  name: "Suvarnaprashan Drops — Monthly Course",
-  tagline: "Classical Swarna (gold) herb drops for immunity, intellect & growth",
-  description:
-    "Quality-verified, labelled Suvarnaprashan drops prepared under classical guidance. One bottle covers one monthly course for one child. Share your child's name and age while ordering so the clinic can note the right dose schedule with your order.",
-  packLabel: "10 ml bottle • approx. 30 doses • 1 monthly course",
-  priceMinor: 149900, // ₹1,499
-  strikeMinor: 199900, // ₹1,999
-  active: true,
+export type SuvarnaProduct = {
+  regular: ProductVariant;
+  customized: ProductVariant;
 };
+
+export const VARIANT_IDS: ProductVariantId[] = ["regular", "customized"];
+
+export function isProductVariantId(value: unknown): value is ProductVariantId {
+  return value === "regular" || value === "customized";
+}
+
+export const DEFAULT_PRODUCT: SuvarnaProduct = {
+  regular: {
+    id: "regular",
+    name: "Regular Suvarnaprashan Drops — Monthly Course",
+    tagline: "Classical Swarna (gold) herb drops for immunity, intellect & growth",
+    description:
+      "Quality-verified, labelled Suvarnaprashan drops prepared under classical guidance. One bottle covers one monthly course for one child. Share your child's name and age while ordering so the clinic can note the standard dose schedule with your order.",
+    packLabel: "10 ml bottle • approx. 30 doses • 1 monthly course",
+    priceMinor: 149900, // ₹1,499
+    strikeMinor: 199900, // ₹1,999
+    active: true,
+  },
+  customized: {
+    id: "customized",
+    name: "Customized Suvarnaprashan — made specifically for your child",
+    tagline: "Dr. Priyanka personally formulates it for your child's age, Prakriti and health needs",
+    description:
+      "A personalised Suvarnaprashan preparation created by Dr. Priyanka specifically for your child after reviewing age, digestion (Agni), Prakriti, immunity and any ongoing concerns. The custom herbal combination, dose and schedule are noted with the order; a brief clinic/online assessment may be recommended before preparation.",
+    packLabel: "Personalised 10 ml bottle • custom herbal combination • 1 monthly course",
+    priceMinor: 219900, // ₹2,199
+    strikeMinor: 279900, // ₹2,799
+    active: true,
+  },
+};
+
+export function getVariant(product: SuvarnaProduct, variant: ProductVariantId | string | null | undefined): ProductVariant {
+  return variant === "customized" ? product.customized : product.regular;
+}
 
 export type CouponPreview = {
   code: string;
