@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { BadgePercent, CheckCircle2, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { BadgePercent, CheckCircle2, Crown, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SuvarnaOrderForm, type SuvarnaSelection } from "@/components/SuvarnaOrderForm";
-import { PageMandalas, SectionMandalas } from "@/components/ScrollMandala";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { formatMinor } from "@/content/vopd";
 import { SITE } from "@/content/site";
-import { VARIANT_IDS, type SuvarnaProduct } from "@/content/suvarna";
+import type { SuvarnaProduct } from "@/content/suvarna";
+import { PageMandalas, SectionMandalas } from "@/components/ScrollMandala";
+import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
+import { GoldMotes, LuxeStyles } from "@/components/SuvarnaLuxury";
 
 function SummaryRow({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
@@ -44,7 +46,12 @@ export function SuvarnaOrderExperience({
     totalMinor: product.regular.priceMinor,
   });
   const chosen = product[selection.variant];
+  const isLux = selection.variant === "customized";
   const deliverTo = [selection.city, selection.state].filter(Boolean).join(", ");
+  const strikeUnitMinor = chosen.strikeMinor ?? chosen.priceMinor;
+  const mrpTotalMinor = strikeUnitMinor * selection.quantity;
+  const productSavedMinor = Math.max(0, mrpTotalMinor - selection.subtotalMinor);
+  const couponSavedMinor = selection.discountMinor;
 
   // On phones the shared link lands on the hero; jump straight to the order
   // form (same section customers interact with). Runs once per page mount.
@@ -64,7 +71,8 @@ export function SuvarnaOrderExperience({
 
   return (
     <main id="main" className="relative bg-[#fffdf8]">
-      {/* Hero */}
+      <LuxeStyles />
+      {/* Hero — the same mandala backdrop used on the site's other inner-page heroes */}
       <section className="mandala-section relative overflow-hidden bg-forest-950 text-cream-50">
         <SectionMandalas id="suvarna-order-hero" palette="marigold" side="left" dark innerHero />
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-saffron-500/20 blur-[100px]" aria-hidden />
@@ -92,14 +100,21 @@ export function SuvarnaOrderExperience({
         <div className="grid gap-8 lg:grid-cols-[1fr_1.35fr]">
           {/* Product summary */}
           <aside className="lg:sticky lg:top-28 lg:self-start">
-            <div className="overflow-hidden rounded-3xl border border-forest-900/10 bg-white shadow-luxe">
-              <div className="bg-gradient-to-br from-forest-900 to-forest-950 px-6 py-6 text-cream-50">
+            <div data-lux={isLux} className={cn("overflow-hidden rounded-3xl border border-forest-900/10 bg-white shadow-luxe", isLux && "sv-lux-frame")}>
+              <div className={cn("relative px-6 py-6 text-cream-50", isLux ? "sv-lux-head sv-sheen" : "bg-gradient-to-br from-forest-900 to-forest-950")}>
+                {isLux && <GoldMotes />}
+                {isLux && (
+                  <span className="sv-gold-fill mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
+                    <Crown className="h-3 w-3" aria-hidden="true" />
+                    {t.luxe.seal}
+                  </span>
+                )}
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-saffron-300">{t.aside.tag}</p>
-                <h2 className="mt-2 font-display text-[24px] leading-snug">{t.variants[selection.variant]}</h2>
+                <h2 className={cn("mt-2 font-display leading-snug", isLux ? "sv-foil text-[28px]" : "text-[24px]")}>{t.variants[selection.variant]}</h2>
                 {chosen.tagline && <p className="mt-1 text-[13px] text-cream-100/75">{chosen.tagline}</p>}
 
                 <div className="mt-4 space-y-2">
-                  {VARIANT_IDS.map((id) => {
+                  {(["customized", "regular"] as const).map((id) => {
                     const item = product[id];
                     const selected = id === selection.variant;
                     return (
@@ -146,6 +161,16 @@ export function SuvarnaOrderExperience({
                     <SummaryRow label={t.form.qty}>
                       {formatMinor(selection.subtotalMinor / selection.quantity, "INR")} × {selection.quantity}
                     </SummaryRow>
+                    {mrpTotalMinor > selection.subtotalMinor && (
+                      <SummaryRow label={t.deal.mrpTotal}>
+                        <span className="text-forest-900/45 line-through">{formatMinor(mrpTotalMinor, "INR")}</span>
+                      </SummaryRow>
+                    )}
+                    {productSavedMinor > 0 && (
+                      <SummaryRow label={t.deal.priceSavings} className="text-emerald-800">
+                        <span className="font-bold text-emerald-800">− {formatMinor(productSavedMinor, "INR")}</span>
+                      </SummaryRow>
+                    )}
                     {deliverTo && <SummaryRow label={t.form.deliverTo}>{deliverTo}</SummaryRow>}
                     {selection.discountMinor > 0 && (
                       <SummaryRow label={`${t.form.couponSavings}${selection.couponCode ? ` (${selection.couponCode})` : ""}`} className="text-emerald-800">
@@ -157,6 +182,17 @@ export function SuvarnaOrderExperience({
                     </SummaryRow>
                   </dl>
                 </div>
+                {couponSavedMinor > 0 ? (
+                  <DealCelebration code={selection.couponCode ?? ""} couponSavedMinor={couponSavedMinor} productSavedMinor={productSavedMinor} />
+                ) : productSavedMinor > 0 ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-700 px-3 py-2 text-white shadow-sm">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold">
+                      <BadgePercent className="h-4 w-4 text-saffron-300" aria-hidden="true" />
+                      {t.deal.youSaveLabel}
+                    </span>
+                    <strong className="font-display text-[17px]">{formatMinor(productSavedMinor, "INR")}</strong>
+                  </div>
+                ) : null}
                 <a
                   href={waClinic}
                   target="_blank"
@@ -183,6 +219,7 @@ export function SuvarnaOrderExperience({
                 {t.aside.guidePost}
               </p>
             </div>
+            <ReferFriendsCard />
           </aside>
 
           {/* Order form — the mobile auto-scroll target */}

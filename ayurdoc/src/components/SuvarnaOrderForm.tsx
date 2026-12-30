@@ -7,6 +7,7 @@ import {
   BadgePercent,
   CheckCircle2,
   CreditCard,
+  Crown,
   Loader2,
   Lock,
   MessageCircle,
@@ -15,6 +16,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  TrendingDown,
   Upload,
   UserCheck,
 } from "lucide-react";
@@ -24,6 +26,8 @@ import { formatMinor } from "@/content/vopd";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
+import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
+import { CompareCard, GoldBurst, type Burst } from "@/components/SuvarnaLuxury";
 import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
@@ -133,11 +137,26 @@ export function SuvarnaOrderForm({
   const changeQuantity = (delta: number) =>
     setForm((f) => ({ ...f, quantity: Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, f.quantity + delta)) }));
 
+  // Gold reveal plays only when the parent actively picks Customized.
+  const [burst, setBurst] = useState<Burst | null>(null);
+  const chooseVariant = (id: ProductVariantId, origin?: { x: number; y: number }) => {
+    if (id === variant) return;
+    setVariant(id); // an applied coupon stays on and is re-priced below
+    setBurst((last) => (id === "customized" && origin ? { id: (last?.id ?? 0) + 1, ...origin } : null));
+  };
+  const isLux = variant === "customized";
+  const primaryBtn = isLux ? "sv-gold-fill shadow-lg" : "bg-forest-950 text-cream-50 hover:bg-forest-900";
+
   const activeVariant = product ? product[variant] : null;
   const unitPrice = activeVariant?.priceMinor ?? 0;
   const subtotal = useMemo(() => unitPrice * form.quantity, [unitPrice, form.quantity]);
   const previewDiscount = coupon ? Math.min(coupon.discountMinor, subtotal) : 0;
   const previewTotal = Math.max(0, subtotal - previewDiscount);
+  const strikeUnitPrice = activeVariant?.strikeMinor ?? unitPrice;
+  const mrpSubtotal = strikeUnitPrice * form.quantity;
+  const productSaved = Math.max(0, mrpSubtotal - subtotal);
+  // What moving from Regular to Customized costs; 0 hides the upgrade prompts.
+  const extraPerBottle = product?.customized.active ? Math.max(0, product.customized.priceMinor - product.regular.priceMinor) : 0;
 
   // Keep the summary box in step with the form. Once an order exists (including
   // one reopened from its reference link) the saved order's own figures are used.
@@ -376,6 +395,7 @@ export function SuvarnaOrderForm({
     // data-patient-enquiry makes the global FloatingActions slide away while this
     // form is on screen — the same avoidance logic used by appointment booking.
     <div data-patient-enquiry>
+      <GoldBurst burst={burst} />
       <ol className="mb-6 grid grid-cols-4 gap-1.5" aria-label="Order progress">
         {stepLabels.map((label, i) => (
           <li
@@ -408,45 +428,69 @@ export function SuvarnaOrderForm({
           <fieldset>
             <legend className={labelCls}>{t.variants.heading}</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              {(["regular", "customized"] as ProductVariantId[]).map((id) => {
+              {(["customized", "regular"] as ProductVariantId[]).map((id) => {
                 const v = product[id];
                 const selected = variant === id;
                 const isCustom = id === "customized";
+                const saved = v.strikeMinor && v.strikeMinor > v.priceMinor ? v.strikeMinor - v.priceMinor : 0;
                 return (
                   <button
                     type="button"
                     key={id}
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => {
-                      setVariant(id);
-                      setCoupon(null);
-                      setCouponMsg("");
+                    data-on={selected}
+                    onClick={(e) => {
+                      const box = e.currentTarget.getBoundingClientRect();
+                      // Keyboard activation has no pointer position, so start from the card's centre.
+                      chooseVariant(id, e.clientX ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 });
                     }}
                     className={cn(
-                      "flex flex-col rounded-2xl border-2 p-4 text-left transition",
-                      selected ? "border-forest-950 bg-forest-950/[0.03] shadow-sm" : "border-forest-900/10 bg-white hover:border-saffron-500/60"
+                      "flex flex-col rounded-2xl p-4 text-left transition",
+                      isCustom
+                        ? "sv-lux-card sv-sheen"
+                        : selected
+                          ? "border-2 border-forest-950 bg-forest-950/[0.03] shadow-sm"
+                          : "border-2 border-forest-900/10 bg-white hover:border-saffron-500/60"
                     )}
                   >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-[14px] font-bold text-forest-950">
-                        {isCustom && <Sparkles className="h-4 w-4 text-saffron-700" />}
+                    {isCustom && (
+                      <span className="sv-gold-fill mb-2.5 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
+                        <Crown className="h-3 w-3" aria-hidden="true" />
+                        {t.luxe.ribbon}
+                      </span>
+                    )}
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span className={cn("flex items-center gap-1.5 font-bold", isCustom ? "sv-foil font-display text-[18px] leading-snug" : "text-[14px] text-forest-950")}>
                         {isCustom ? t.variants.customized : t.variants.regular}
                       </span>
-                      <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full border-2", selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25")}>
-                        {selected && <CheckCircle2 className="h-3.5 w-3.5 text-saffron-300" />}
+                      <span
+                        className={cn(
+                          "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2",
+                          isCustom
+                            ? selected ? "border-saffron-300 bg-saffron-300" : "border-saffron-300/70"
+                            : selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25"
+                        )}
+                      >
+                        {selected && <CheckCircle2 className={cn("h-3.5 w-3.5", isCustom ? "text-[#1d1608]" : "text-saffron-300")} />}
                       </span>
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em] text-saffron-700">
+                    <span className={cn("mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em]", isCustom ? "text-saffron-300" : "text-saffron-700")}>
                       {isCustom ? t.variants.customBadge : t.variants.regularBadge}
                     </span>
-                    <span className="mt-1.5 block text-[12.5px] leading-relaxed text-forest-800/75">
+                    <span className={cn("mt-1.5 block text-[12.5px] leading-relaxed", isCustom ? "text-cream-100/85" : "text-forest-800/75")}>
                       {isCustom ? t.variants.customDesc : t.variants.regularDesc}
                     </span>
-                    <span className="mt-2 flex flex-wrap items-baseline gap-1.5">
-                      <span className="text-[17px] font-bold text-forest-950">{formatMinor(v.priceMinor, "INR")}</span>
-                      {v.strikeMinor && v.strikeMinor > v.priceMinor && (
-                        <span className="text-[12.5px] text-forest-900/45 line-through">{formatMinor(v.strikeMinor, "INR")}</span>
+                    <span className="mt-2 flex w-full flex-wrap items-center gap-1.5">
+                      <span className={cn("font-bold", isCustom ? "font-display text-[24px] text-[#fbe6a8]" : "text-[17px] text-forest-950")}>{formatMinor(v.priceMinor, "INR")}</span>
+                      {saved > 0 && (
+                        <span className={cn("text-[12.5px] line-through", isCustom ? "text-cream-100/50" : "text-forest-900/45")}>{formatMinor(v.strikeMinor!, "INR")}</span>
+                      )}
+                      {saved > 0 && (
+                        <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1", isCustom ? "bg-saffron-300/15 text-[#fbe6a8] ring-saffron-300/40" : "bg-emerald-100 text-emerald-800 ring-emerald-600/20")}>
+                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                          {t.variants.save.replace("{amount}", formatMinor(saved, "INR"))}
+                        </span>
                       )}
                     </span>
                   </button>
@@ -455,6 +499,10 @@ export function SuvarnaOrderForm({
             </div>
             {variant === "customized" && <p className="mt-2 rounded-xl bg-saffron-500/10 px-3 py-2 text-[12px] leading-relaxed text-forest-800">{t.variants.customNote}</p>}
           </fieldset>
+
+          {extraPerBottle > 0 && (
+            <CompareCard variant={variant} extraPerBottleMinor={extraPerBottle} onUpgrade={(origin) => chooseVariant("customized", origin)} />
+          )}
 
           {/* Highlighted consultation CTA for unsure customers */}
           <div className="flex flex-col gap-3 rounded-2xl border-2 border-saffron-400/70 bg-gradient-to-r from-saffron-500/15 to-saffron-400/5 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -594,7 +642,7 @@ export function SuvarnaOrderForm({
             onClick={() => {
               if (validateDetails()) setStep(1);
             }}
-            className="w-full rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900"
+            className={cn("w-full rounded-full px-6 py-3.5 text-sm font-semibold transition", primaryBtn)}
           >
             {t.form.continue}
           </button>
@@ -630,6 +678,21 @@ export function SuvarnaOrderForm({
               <dt className="text-forest-700">{t.form.subtotal}</dt>
               <dd className="text-right font-medium text-forest-950">{formatMinor(subtotal, "INR")}</dd>
             </div>
+            {mrpSubtotal > subtotal && (
+              <div className="flex justify-between gap-4 py-2 text-forest-700/75">
+                <dt>{t.deal.mrpTotal}</dt>
+                <dd className="text-right line-through">{formatMinor(mrpSubtotal, "INR")}</dd>
+              </div>
+            )}
+            {productSaved > 0 && !coupon && (
+              <div className="flex justify-between gap-4 py-2 font-semibold text-emerald-800">
+                <dt className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4" aria-hidden="true" />
+                  {t.deal.priceSavings}
+                </dt>
+                <dd className="text-right">− {formatMinor(productSaved, "INR")}</dd>
+              </div>
+            )}
             {coupon && (
               <div className="flex justify-between gap-4 py-2 text-emerald-800">
                 <dt>{t.form.couponTitle.replace("?", "")} {coupon.code} ({coupon.label})</dt>
@@ -641,6 +704,33 @@ export function SuvarnaOrderForm({
               <dd className="text-right text-[16px] font-bold text-forest-950">{formatMinor(previewTotal, "INR")}</dd>
             </div>
           </dl>
+
+          {variant === "regular" && extraPerBottle > 0 && (
+            <div className="sv-lux-head flex flex-col gap-3 rounded-2xl border border-saffron-400/60 p-4 text-cream-50 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-start gap-2.5 text-[12.5px] leading-snug">
+                <Crown className="mt-0.5 h-5 w-5 shrink-0 text-saffron-300" aria-hidden="true" />
+                <span>
+                  <strong className="block text-[14px] text-[#fbe6a8]">{t.luxe.upgradeLead}</strong>
+                  {t.luxe.upgradeLine.replace("{amount}", formatMinor(extraPerBottle, "INR"))}
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  chooseVariant("customized", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+                }}
+                className="sv-gold-fill inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-[13px] font-bold"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {t.luxe.upgradeCta}
+              </button>
+            </div>
+          )}
+
+          {coupon && (
+            <DealCelebration code={coupon.code} couponSavedMinor={previewDiscount} productSavedMinor={productSaved} />
+          )}
 
           <div className="rounded-2xl border border-forest-900/10 bg-cream-100/60 p-4">
             <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest-800" htmlFor="sv-coupon">
@@ -681,7 +771,7 @@ export function SuvarnaOrderForm({
               type="button"
               disabled={creating}
               onClick={() => void placeOrder()}
-              className="flex flex-1 items-center justify-center gap-2 rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900 disabled:opacity-60"
+              className={cn("flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold transition disabled:opacity-60", primaryBtn)}
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
               {creating ? t.form.submitting : previewTotal === 0 ? t.form.placeOrderFree : t.form.placeOrder.replace("{amount}", formatMinor(previewTotal, "INR"))}
@@ -844,6 +934,7 @@ export function SuvarnaOrderForm({
               {t.form.sharePage}
             </a>
           </div>
+          <ReferFriendsCard compact />
           <p className="text-[12px] text-forest-700/70">{t.form.saveRef.replace("{ref}", created.reference)}</p>
         </div>
       )}
