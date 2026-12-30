@@ -1,14 +1,24 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { BadgePercent, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
-import { SuvarnaOrderForm } from "@/components/SuvarnaOrderForm";
+import { BadgePercent, CheckCircle2, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { SuvarnaOrderForm, type SuvarnaSelection } from "@/components/SuvarnaOrderForm";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { formatMinor } from "@/content/vopd";
 import { SITE } from "@/content/site";
-import type { SuvarnaProduct } from "@/content/suvarna";
+import { VARIANT_IDS, type SuvarnaProduct } from "@/content/suvarna";
+
+function SummaryRow({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("flex justify-between gap-4", className)}>
+      <dt className="shrink-0">{label}</dt>
+      <dd className="text-right text-forest-950">{children}</dd>
+    </div>
+  );
+}
 
 export function SuvarnaOrderExperience({
   initialReference,
@@ -20,6 +30,20 @@ export function SuvarnaOrderExperience({
   const { lang } = useLanguage();
   const t = suvarnaDict(lang);
   const scrolledRef = useRef(false);
+
+  // The order form reports every choice; the summary box on the left mirrors it.
+  const [selection, setSelection] = useState<SuvarnaSelection>({
+    variant: "regular",
+    quantity: 1,
+    city: "",
+    state: "",
+    couponCode: null,
+    subtotalMinor: product.regular.priceMinor,
+    discountMinor: 0,
+    totalMinor: product.regular.priceMinor,
+  });
+  const chosen = product[selection.variant];
+  const deliverTo = [selection.city, selection.state].filter(Boolean).join(", ");
 
   // On phones the shared link lands on the hero; jump straight to the order
   // form (same section customers interact with). Runs once per page mount.
@@ -67,33 +91,41 @@ export function SuvarnaOrderExperience({
             <div className="overflow-hidden rounded-3xl border border-forest-900/10 bg-white shadow-luxe">
               <div className="bg-gradient-to-br from-forest-900 to-forest-950 px-6 py-6 text-cream-50">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-saffron-300">{t.aside.tag}</p>
-                <h2 className="mt-2 font-display text-[24px] leading-snug">{t.variants.customized}</h2>
-                <p className="mt-1 text-[13px] text-cream-100/75">{product.customized.tagline}</p>
+                <h2 className="mt-2 font-display text-[24px] leading-snug">{t.variants[selection.variant]}</h2>
+                {chosen.tagline && <p className="mt-1 text-[13px] text-cream-100/75">{chosen.tagline}</p>}
 
                 <div className="mt-4 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/5 px-4 py-2.5">
-                    <span className="text-[13px] font-semibold">{t.variants.regular}</span>
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-display text-[20px] text-saffron-300">{formatMinor(product.regular.priceMinor, "INR")}</span>
-                      {product.regular.strikeMinor && product.regular.strikeMinor > product.regular.priceMinor && (
-                        <span className="text-[12.5px] text-cream-100/50 line-through">{formatMinor(product.regular.strikeMinor, "INR")}</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-saffron-500/15 px-4 py-2.5 ring-1 ring-saffron-400/30">
-                    <span className="text-[13px] font-semibold text-saffron-200">{t.variants.customized}</span>
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-display text-[20px] text-saffron-300">{formatMinor(product.customized.priceMinor, "INR")}</span>
-                      {product.customized.strikeMinor && product.customized.strikeMinor > product.customized.priceMinor && (
-                        <span className="text-[12.5px] text-cream-100/50 line-through">{formatMinor(product.customized.strikeMinor, "INR")}</span>
-                      )}
-                    </span>
-                  </div>
+                  {VARIANT_IDS.map((id) => {
+                    const item = product[id];
+                    const selected = id === selection.variant;
+                    return (
+                      <div
+                        key={id}
+                        aria-current={selected ? "true" : undefined}
+                        className={cn(
+                          "flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 ring-1 transition-colors",
+                          selected ? "bg-saffron-500/15 ring-saffron-400/30" : "bg-white/5 ring-transparent"
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+                          {t.variants[id]}
+                          {selected && selection.quantity > 1 && <span className="hidden text-saffron-300 sm:inline">× {selection.quantity}</span>}
+                          {selected && <CheckCircle2 className="hidden h-4 w-4 shrink-0 text-saffron-300 sm:block" aria-hidden />}
+                        </span>
+                        <span className="flex items-baseline gap-2">
+                          <span className="font-display text-[20px] text-saffron-300">{formatMinor(item.priceMinor, "INR")}</span>
+                          {item.strikeMinor && item.strikeMinor > item.priceMinor && (
+                            <span className="text-[12.5px] text-cream-100/50 line-through">{formatMinor(item.strikeMinor, "INR")}</span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
                 <p className="mt-2 text-[12px] text-cream-100/60">{t.aside.perCourse}</p>
               </div>
               <div className="space-y-3 px-6 py-5 text-[13.5px] leading-relaxed text-forest-900/80">
-                <p>{product.customized.description}</p>
+                <p>{chosen.description}</p>
                 <ul className="space-y-1.5">
                   {t.aside.points.map((point) => (
                     <li key={point} className="flex gap-2">
@@ -102,6 +134,25 @@ export function SuvarnaOrderExperience({
                   ))}
                 </ul>
                 <p className="rounded-xl bg-cream-100 p-3 text-[12.5px] text-forest-800/80">{t.aside.caution}</p>
+                {/* Kept low in the box so it sits beside the address and quantity fields. */}
+                <div className="rounded-2xl border border-saffron-500/40 bg-white px-4 py-3 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-saffron-700">{t.aside.yourSelection}</p>
+                  <dl className="mt-2 space-y-1.5 text-[13px] leading-snug">
+                    <SummaryRow label={t.form.pack}>{chosen.packLabel}</SummaryRow>
+                    <SummaryRow label={t.form.qty}>
+                      {formatMinor(selection.subtotalMinor / selection.quantity, "INR")} × {selection.quantity}
+                    </SummaryRow>
+                    {deliverTo && <SummaryRow label={t.form.deliverTo}>{deliverTo}</SummaryRow>}
+                    {selection.discountMinor > 0 && (
+                      <SummaryRow label={`${t.form.couponSavings}${selection.couponCode ? ` (${selection.couponCode})` : ""}`} className="text-emerald-800">
+                        − {formatMinor(selection.discountMinor, "INR")}
+                      </SummaryRow>
+                    )}
+                    <SummaryRow label={t.form.total} className="border-t border-forest-900/10 pt-2 text-[15px] font-bold text-forest-950">
+                      {formatMinor(selection.totalMinor, "INR")}
+                    </SummaryRow>
+                  </dl>
+                </div>
                 <a
                   href={waClinic}
                   target="_blank"
@@ -131,13 +182,13 @@ export function SuvarnaOrderExperience({
           </aside>
 
           {/* Order form — the mobile auto-scroll target */}
-          <section id="order-form" aria-labelledby="order-form-h" className="scroll-mt-24 rounded-3xl border border-forest-900/10 bg-white p-5 shadow-luxe sm:p-7">
+          <section id="order-form" aria-labelledby="order-form-h" className="scroll-mt-24 rounded-3xl border border-forest-900/10 bg-white p-5 shadow-luxe sm:p-7 lg:self-start">
             <h2 id="order-form-h" className="font-display text-[22px] text-forest-950">
               {initialReference ? t.form.headingRef : t.form.heading}
             </h2>
             <p className="mt-1 text-[13px] text-forest-800/70">{t.form.sub}</p>
             <div className="mt-5">
-              <SuvarnaOrderForm initialReference={initialReference} />
+              <SuvarnaOrderForm initialReference={initialReference} onSelectionChange={setSelection} />
             </div>
           </section>
         </div>
