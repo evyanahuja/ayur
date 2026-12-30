@@ -7,21 +7,21 @@ const en = {
   hero: {
     eyebrow: "Prakriti Ayurveda Clinic · Indore",
     titleA: "Order ",
-    titleGold: "Suvarnaprashan",
+    titleGold: "Dr. Priyanka's Suvarnaprashan",
     titleB: " Drops Online",
     subtitle:
-      "Choose the standard monthly course or a personalised formulation made specifically for your child. Apply a coupon, pay securely by UPI, and get an email confirmation once payment is verified.",
-    badgeCoupons: "Coupon discounts",
+      "Choose the standard one or a personalised formulation made specifically for your child. Pay securely by UPI, and get an email confirmation once payment is verified.",
+    badgeCoupons: "Traditionally Handcrafted",
     badgeDelivery: "Home delivery across India",
     badgeVerified: "Verified UPI payment",
   },
   aside: {
     tag: "Suvarnaprashan Sanskar",
-    perCourse: "incl. taxes · delivery confirmed by the clinic",
+    perCourse: "Delivery confirmed by the clinic",
     yourSelection: "Your selection",
     points: [
       "Traditionally given on Pushya Nakshatra and as a daily course",
-      "Labelled, quality-verified preparation — batch details on the bottle",
+      "Labelled, quality-verified preparation",
       "Dose schedule noted for your child when you share name & age",
     ],
     caution:
@@ -57,12 +57,12 @@ const en = {
     heading: "Place your order",
     headingRef: "Your Suvarnaprashan order",
     sub: "Delivery across India. Pay by UPI — confirmation by email after verification.",
-    steps: ["Your details", "Review & coupon", "Payment", "Done"],
+    steps: ["Your details", "Order Review", "Payment", "Done"],
     loading: "Loading order details…",
     unavailable: "Online ordering is currently unavailable. Please WhatsApp the clinic to order Suvarnaprashan.",
     // Step 1
     fullName: "Your full name *",
-    fullNamePh: "e.g. Priya Sharma",
+    fullNamePh: "e.g. Vidya Sharma",
     phone: "Mobile number (WhatsApp) *",
     phonePh: "10-digit mobile number",
     email: "Email address *",
@@ -79,7 +79,7 @@ const en = {
     city: "City *",
     state: "State *",
     statePh: "Select your state",
-    pincode: "PIN code *",
+    pincode: "PIN CODE *",
     qty: "Quantity (bottles)",
     qtyDecrease: "Decrease quantity",
     qtyIncrease: "Increase quantity",
@@ -105,7 +105,7 @@ const en = {
     placeOrder: "Place order — pay {amount}",
     placeOrderFree: "Place order (no payment needed)",
     noChargeNote:
-      "No payment is taken on this page. You pay by UPI on the next step and your order is confirmed after the clinic verifies it.",
+      "No payment is taken on this page. You pay by UPI on the next step, and your order is confirmed after the clinic verifies it.",
     fixFields: "Please fix the highlighted fields.",
     // Payment
     orderRef: "Order reference",
@@ -139,7 +139,7 @@ const en = {
     confirmedTitle: "Order confirmed 🎉",
     confirmedBodyFree: "Your coupon covered the full amount — no payment was needed. A confirmation email has been sent to you.",
     confirmedBodyPaid:
-      "Your payment has been verified and your order is confirmed. A confirmation email has been sent to you. The clinic will dispatch your order shortly and share tracking details.",
+      "Your payment has been verified, and your order is confirmed. A confirmation email has been sent to you. The clinic will dispatch your order shortly and share tracking details.",
     receivedTitle: "Payment details received",
     receivedBody:
       "Thank you! We have received your payment details for order {ref}. The clinic will verify the payment in its bank/UPI account and email your order confirmation as soon as it is verified — usually within a few working hours.",
@@ -169,21 +169,21 @@ const hi: SuvarnaDict = {
   hero: {
     eyebrow: "प्रकृति आयुर्वेद क्लिनिक · इंदौर",
     titleA: "ऑनलाइन ",
-    titleGold: "सुवर्णप्राशन",
+    titleGold: "डॉ. प्रियंका का सुवर्णप्राशन",
     titleB: " ड्रॉप्स ऑर्डर करें",
     subtitle:
       "सामान्य मासिक कोर्स चुनें या विशेष रूप से आपके बच्चे के लिए बनाया गया व्यक्तिगत फॉर्मूलेशन। कूपन लगाएँ, UPI से सुरक्षित भुगतान करें और भुगतान सत्यापित होने पर ईमेल पुष्टि पाएँ।",
-    badgeCoupons: "कूपन छूट",
+    badgeCoupons: "पारंपरिक विधि से हस्तनिर्मित",
     badgeDelivery: "पूरे भारत में होम डिलीवरी",
     badgeVerified: "सत्यापित UPI भुगतान",
   },
   aside: {
     tag: "सुवर्णप्राशन संस्कार",
-    perCourse: "सभी कर शामिल · डिलीवरी की पुष्टि क्लिनिक करेगा",
+    perCourse: "डिलीवरी की पुष्टि क्लिनिक करेगा",
     yourSelection: "आपका चयन",
     points: [
       "पारंपरिक रूप से पुष्य नक्षत्र पर और दैनिक कोर्स के रूप में दिया जाता है",
-      "लेबलयुक्त, गुणवत्ता-जाँची तैयारी — बोतल पर बैच विवरण",
+      "लेबलयुक्त, गुणवत्ता-जाँची तैयारी",
       "नाम और आयु बताने पर आपके बच्चे के लिए खुराक-क्रम नोट किया जाता है",
     ],
     caution:
@@ -219,7 +219,7 @@ const hi: SuvarnaDict = {
     heading: "अपना ऑर्डर करें",
     headingRef: "आपका सुवर्णप्राशन ऑर्डर",
     sub: "पूरे भारत में डिलीवरी। UPI से भुगतान — सत्यापन के बाद ईमेल पुष्टि।",
-    steps: ["आपका विवरण", "समीक्षा व कूपन", "भुगतान", "पूर्ण"],
+    steps: ["आपका विवरण", "ऑर्डर समीक्षा", "भुगतान", "पूर्ण"],
     loading: "ऑर्डर विवरण लोड हो रहा है…",
     unavailable: "ऑनलाइन ऑर्डर अभी उपलब्ध नहीं है। सुवर्णप्राशन ऑर्डर करने हेतु क्लिनिक को WhatsApp करें।",
     fullName: "आपका पूरा नाम *",
@@ -322,21 +322,21 @@ const mr: SuvarnaDict = {
   hero: {
     eyebrow: "प्रकृती आयुर्वेद क्लिनिक · इंदूर",
     titleA: "ऑनलाइन ",
-    titleGold: "सुवर्णप्राशन",
+    titleGold: "डॉ. प्रियंका यांचे सुवर्णप्राशन",
     titleB: " ड्रॉप्स मागवा",
     subtitle:
       "नियमित मासिक कोर्स निवडा किंवा थेट तुमच्या मुलासाठी तयार केलेले वैयक्तिक फॉर्म्युलेशन। कूपन लावा, UPI ने सुरक्षित पैसे भरा आणि पेमेंट पडताळणीनंतर ईमेल पुष्टी मिळवा.",
-    badgeCoupons: "कूपन सवलत",
+    badgeCoupons: "पारंपरिक पद्धतीने हस्तनिर्मित",
     badgeDelivery: "संपूर्ण भारतात होम डिलिव्हरी",
     badgeVerified: "पडताळलेले UPI पेमेंट",
   },
   aside: {
     tag: "सुवर्णप्राशन संस्कार",
-    perCourse: "सर्व कर समाविष्ट · डिलिव्हरीची पुष्टी क्लिनिक करेल",
+    perCourse: "डिलिव्हरीची पुष्टी क्लिनिक करेल",
     yourSelection: "तुमची निवड",
     points: [
       "पारंपारिकपणे पुष्य नक्षत्रावर आणि रोजचा कोर्स म्हणून दिले जाते",
-      "लेबल असलेली, गुणवत्ता-तपासलेली तयारी — बाटलीवर बॅच तपशील",
+      "लेबल असलेली, गुणवत्ता-तपासलेली तयारी",
       "नाव व वय सांगितल्यास मुलासाठी डोस-क्रम नोंदवला जातो",
     ],
     caution:
@@ -472,21 +472,21 @@ const gu: SuvarnaDict = {
   hero: {
     eyebrow: "પ્રકૃતિ આયુર્વેદ ક્લિનિક · ઇંદોર",
     titleA: "ઓનલાઇન ",
-    titleGold: "સુવર્ણપ્રાશન",
+    titleGold: "ડૉ. પ્રિયંકાના સુવર્ણપ્રાશન",
     titleB: " ડ્રોપ્સ મંગાવો",
     subtitle:
       "નિયમિત માસિક કોર્સ પસંદ કરો અથવા ખાસ તમારા બાળક માટે બનાવેલ વ્યક્તિગત ફોર્મ્યુલેશન. કૂપન લગાવો, UPI થી સુરક્ષિત ચુકવણી કરો અને ચકાસણી પછી ઇમેઇલ પુષ્ટિ મેળવો.",
-    badgeCoupons: "કૂપન ડિસ્કાઉન્ટ",
+    badgeCoupons: "પરંપરાગત પદ્ધતિથી હાથથી બનાવેલું",
     badgeDelivery: "સમગ્ર ભારતમાં હોમ ડિલિવરી",
     badgeVerified: "ચકાસાયેલ UPI ચુકવણી",
   },
   aside: {
     tag: "સુવર્ણપ્રાશન સંસ્કાર",
-    perCourse: "તમામ કર સામેલ · ડિલિવરીની પુષ્ટિ ક્લિનિક કરશે",
+    perCourse: "ડિલિવરીની પુષ્ટિ ક્લિનિક કરશે",
     yourSelection: "તમારી પસંદગી",
     points: [
       "પરંપરાગત રીતે પુષ્ય નક્ષત્ર પર અને દૈનિક કોર્સ તરીકે અપાય છે",
-      "લેબલવાળી, ગુણવત્તા-ચકાસાયેલ તૈયારી — બોટલ પર બેચ વિગતો",
+      "લેબલવાળી, ગુણવત્તા-ચકાસાયેલ તૈયારો",
       "નામ અને ઉંમર જણાવવાથી બાળક માટે ડોઝ-ક્રમ નોંધાય છે",
     ],
     caution:
