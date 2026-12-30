@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BadgePercent, CheckCircle2, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SuvarnaOrderForm, type SuvarnaSelection } from "@/components/SuvarnaOrderForm";
+import { PageMandalas, SectionMandalas } from "@/components/ScrollMandala";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { formatMinor } from "@/content/vopd";
@@ -64,7 +65,8 @@ export function SuvarnaOrderExperience({
   return (
     <main id="main" className="relative bg-[#fffdf8]">
       {/* Hero */}
-      <section className="relative overflow-hidden bg-forest-950 text-cream-50">
+      <section className="mandala-section relative overflow-hidden bg-forest-950 text-cream-50">
+        <SectionMandalas id="suvarna-order-hero" palette="marigold" side="left" dark innerHero />
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-saffron-500/20 blur-[100px]" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-32">
           <p className="inline-flex items-center gap-2 rounded-full border border-saffron-400/40 bg-white/5 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-saffron-300">
@@ -84,7 +86,9 @@ export function SuvarnaOrderExperience({
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mandala-section relative">
+        <PageMandalas id="suvarna-order-body" tall />
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <div className="grid gap-8 lg:grid-cols-[1fr_1.35fr]">
           {/* Product summary */}
           <aside className="lg:sticky lg:top-28 lg:self-start">
@@ -191,6 +195,7 @@ export function SuvarnaOrderExperience({
               <SuvarnaOrderForm initialReference={initialReference} onSelectionChange={setSelection} />
             </div>
           </section>
+        </div>
         </div>
       </div>
     </main>
