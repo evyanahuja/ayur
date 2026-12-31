@@ -24,7 +24,6 @@ export type OrderCardData = {
   statusText: string;
 };
 
-const W = 1080;
 const SANS = "Inter, system-ui, sans-serif";
 const SERIF = "Fraunces, Georgia, serif";
 
@@ -40,6 +39,67 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   }
   if (line) lines.push(line);
   return lines;
+}
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Gold line mandala in the same visual language as the website artwork. */
+function drawMandala(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, alpha: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = "#c8922b";
+  ctx.fillStyle = "#e7c27d";
+
+  for (const [radius, width] of [[r, 2.2], [r * 0.84, 1.2], [r * 0.56, 1.4], [r * 0.28, 1.1]] as const) {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 24; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI * 2) / 24);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.62, r * 0.075, r * 0.25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = alpha * 0.16;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < 16; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI * 2) / 16 + Math.PI / 16);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.38, r * 0.055, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = "#c8922b";
+  for (let i = 0; i < 32; i++) {
+    const a = (i * Math.PI * 2) / 32;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92, i % 2 ? 2.1 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
@@ -61,57 +121,132 @@ async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
     ] as [string, string][]
   ).filter(([, value]) => value);
 
-  // Measure first, so long names and addresses wrap instead of being cut off.
   ctx.font = `600 27px ${SANS}`;
-  const laid = rows.map(([label, value]) => ({ label, lines: wrap(ctx, value, 600) }));
-  const rowsHeight = laid.reduce((sum, row) => sum + 44 + row.lines.length * 36, 0);
-  const H = 430 + rowsHeight + 290;
-  canvas.width = W;
+  const laid = rows.map(([label, value]) => ({ label, lines: wrap(ctx, value, 570) }));
+  const panelH = 78 + laid.reduce((sum, row) => sum + Math.max(44, row.lines.length * 36 + 6) + 18, 0) + 22;
+  const Wc = 1080;
+  const H = 430 + panelH + 245;
+  canvas.width = Wc;
   canvas.height = H;
 
-  ctx.fillStyle = "#0b241a";
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#d9a648";
+  // Ivory paper background
+  const bg = ctx.createLinearGradient(0, 0, Wc, H);
+  bg.addColorStop(0, "#fffdf8");
+  bg.addColorStop(0.55, "#ffffff");
+  bg.addColorStop(1, "#faf4e8");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, Wc, H);
+
+  // Mandala artwork, kept light so text stays crisp
+  drawMandala(ctx, Wc - 70, 105, 250, 0.16);
+  drawMandala(ctx, 72, H - 115, 215, 0.13);
+  drawMandala(ctx, Wc / 2, 246, 300, 0.055);
+
+  // Double gold border
+  ctx.strokeStyle = "#c8922b";
   ctx.lineWidth = 4;
-  ctx.strokeRect(24, 24, W - 48, H - 48);
+  roundRectPath(ctx, 26, 26, Wc - 52, H - 52, 30);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(200,146,43,0.38)";
+  ctx.lineWidth = 1.5;
+  roundRectPath(ctx, 40, 40, Wc - 80, H - 80, 22);
+  ctx.stroke();
 
   const centre = (text: string, y: number, font: string, colour: string) => {
     ctx.textAlign = "center";
     ctx.font = font;
     ctx.fillStyle = colour;
-    ctx.fillText(text, W / 2, y);
+    ctx.fillText(text, Wc / 2, y);
   };
-  centre(SITE.clinicName.toUpperCase(), 96, `700 22px ${SANS}`, "#e7c27d");
-  centre(SITE.doctorName, 156, `700 48px ${SERIF}`, "#ffffff");
-  centre(SITE.qualification, 196, `500 22px ${SANS}`, "#d1dcd6");
-  centre("Suvarnaprashan order summary", 276, `600 36px ${SERIF}`, "#fbe6a8");
-  centre(data.reference, 340, "700 46px monospace", "#ffffff");
 
-  let y = 430;
+  centre(SITE.clinicName.toUpperCase(), 92, `800 22px ${SANS}`, "#a97a22");
+  centre(SITE.doctorName, 153, `700 50px ${SERIF}`, "#0b241a");
+  centre(SITE.qualification, 194, `500 22px ${SANS}`, "#58736a");
+
+  // Gold divider with centre diamond
+  const line = ctx.createLinearGradient(170, 0, Wc - 170, 0);
+  line.addColorStop(0, "rgba(200,146,43,0)");
+  line.addColorStop(0.5, "rgba(200,146,43,0.8)");
+  line.addColorStop(1, "rgba(200,146,43,0)");
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(190, 226);
+  ctx.lineTo(Wc - 190, 226);
+  ctx.stroke();
+  ctx.fillStyle = "#c8922b";
+  ctx.save();
+  ctx.translate(Wc / 2, 226);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillRect(-6, -6, 12, 12);
+  ctx.restore();
+
+  centre("SUVARNAPRASHAN ORDER DETAILS", 286, `700 34px ${SERIF}`, "#8a6420");
+
+  // Reference pill
+  const refW = Math.max(330, ctx.measureText(data.reference).width + 110);
+  ctx.fillStyle = "#f7ecd4";
+  roundRectPath(ctx, Wc / 2 - refW / 2, 310, refW, 58, 29);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(200,146,43,0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  centre(data.reference, 349, "800 34px monospace", "#123527");
+
+  // Details panel
+  const px = 70;
+  const py = 408;
+  const pw = Wc - 140;
+  ctx.save();
+  ctx.shadowColor = "rgba(11,36,26,0.12)";
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, px, py, pw, panelH, 26);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = "rgba(200,146,43,0.32)";
+  ctx.lineWidth = 1.5;
+  roundRectPath(ctx, px, py, pw, panelH, 26);
+  ctx.stroke();
+
+  let y = py + 44;
   for (const row of laid) {
     ctx.textAlign = "left";
-    ctx.font = `500 24px ${SANS}`;
-    ctx.fillStyle = "#a3bcb2";
-    ctx.fillText(row.label, 80, y);
+    ctx.font = `700 23px ${SANS}`;
+    ctx.fillStyle = "#607d73";
+    ctx.fillText(row.label, px + 40, y + 20);
+
     ctx.textAlign = "right";
-    ctx.font = `600 27px ${SANS}`;
-    ctx.fillStyle = "#ffffff";
-    row.lines.forEach((line, i) => ctx.fillText(line, W - 80, y + i * 36));
-    y += row.lines.length * 36 + 44;
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.font = `700 27px ${SANS}`;
+    ctx.fillStyle = "#0b241a";
+    row.lines.forEach((text, i) => ctx.fillText(text, px + pw - 40, y + 20 + i * 36));
+    y += Math.max(44, row.lines.length * 36 + 6) + 18;
+
+    ctx.strokeStyle = "rgba(18,53,39,0.1)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(80, y - 48);
-    ctx.lineTo(W - 80, y - 48);
+    ctx.moveTo(px + 36, y - 12);
+    ctx.lineTo(px + pw - 36, y - 12);
     ctx.stroke();
   }
 
-  centre("Expected delivery: 5–7 working days across India", y + 30, `700 27px ${SANS}`, "#a7f3d0");
-  centre(`WhatsApp ${SITE.phoneDisplay}  ·  ${SITE.email}`, y + 110, `500 22px ${SANS}`, "#d1dcd6");
-  ctx.font = `400 21px ${SANS}`;
-  wrap(ctx, `${SITE.clinicName}, ${SITE.addressFull}`, W - 160).forEach((line, i) =>
-    centre(line, y + 152 + i * 30, `400 21px ${SANS}`, "#8fa89d")
+  // Delivery note
+  const dy = py + panelH + 28;
+  ctx.fillStyle = "#f7ecd4";
+  roundRectPath(ctx, px, dy, pw, 66, 18);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(200,146,43,0.4)";
+  ctx.stroke();
+  centre("Expected delivery: 5–7 working days across India", dy + 42, `800 25px ${SANS}`, "#123527");
+
+  const fy = dy + 118;
+  centre(`WhatsApp ${SITE.phoneDisplay}  ·  ${SITE.email}`, fy, `600 22px ${SANS}`, "#48645b");
+  ctx.font = `400 20px ${SANS}`;
+  wrap(ctx, `${SITE.clinicName}, ${SITE.addressFull}`, Wc - 180).forEach((line, i) =>
+    centre(line, fy + 38 + i * 29, `400 20px ${SANS}`, "#6f877e")
   );
+
 
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
 }
