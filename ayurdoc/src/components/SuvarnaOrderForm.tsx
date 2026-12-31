@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   BadgePercent,
+  Check,
   CheckCircle2,
   CreditCard,
   Crown,
@@ -27,7 +28,7 @@ import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
 import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
-import { CompareCard, GoldBurst, type Burst } from "@/components/SuvarnaLuxury";
+import { CompareCard, GoldBurst, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
 import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
@@ -54,9 +55,10 @@ type CreatedOrder = {
   couponError: string | null;
   totalMinor: number;
   currency: string;
+  editToken?: string | null;
 };
 
-/** What the customer has picked so far. The summary box beside the form shows it. */
+/** What the customer has picked so far. The order header & summary mirror it. */
 export type SuvarnaSelection = {
   variant: ProductVariantId;
   quantity: number;
@@ -71,6 +73,24 @@ export type SuvarnaSelection = {
 // Same limits as the server check in src/lib/suvarna/validation.ts.
 const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 10;
+const DRAFT_KEY = "suvarna-order-draft-v1";
+
+const EMPTY_DETAILS = {
+  customerName: "",
+  phone: "",
+  email: "",
+  childName: "",
+  childAge: "",
+  addressLine1: "",
+  addressLine2: "",
+  landmark: "",
+  city: "",
+  state: "",
+  pincode: "",
+  notes: "",
+  quantity: MIN_QUANTITY,
+  website: "", // honeypot
+};
 
 const inputCls = (invalid?: boolean) =>
   cn(
@@ -96,22 +116,7 @@ export function SuvarnaOrderForm({
 
   const [step, setStep] = useState(0);
   const [variant, setVariant] = useState<ProductVariantId>("regular");
-  const [form, setForm] = useState({
-    customerName: "",
-    phone: "",
-    email: "",
-    childName: "",
-    childAge: "",
-    addressLine1: "",
-    addressLine2: "",
-    landmark: "",
-    city: "",
-    state: "",
-    pincode: "",
-    notes: "",
-    quantity: MIN_QUANTITY,
-    website: "", // honeypot
-  });
+  const [form, setForm] = useState(EMPTY_DETAILS);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
 
@@ -121,6 +126,8 @@ export function SuvarnaOrderForm({
   const [couponBusy, setCouponBusy] = useState(false);
 
   const [created, setCreated] = useState<CreatedOrder | null>(null);
+  const [editToken, setEditToken] = useState<string | null>(null);
+  const [lastSubmittedPayload, setLastSubmittedPayload] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const [payment, setPayment] = useState({ payerName: "", upiReference: "" });
@@ -128,6 +135,60 @@ export function SuvarnaOrderForm({
   const [payErrors, setPayErrors] = useState<Record<string, string>>({});
   const [payBusy, setPayBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  // Hover / tap modal state for each Type card
+  const [hoverInfo, setHoverInfo] = useState<ProductVariantId | null>(null);
+  const [pinnedInfo, setPinnedInfo] = useState<ProductVariantId | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
+
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    };
+  }, []);
+
+  const openInfoHover = (id: ProductVariantId) => {
+    if (hoverCloseTimer.current) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
+    }
+    setHoverInfo(id);
+  };
+
+  const closeInfoHover = (id: ProductVariantId) => {
+    if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    hoverCloseTimer.current = window.setTimeout(() => {
+      setHoverInfo((curr) => (curr === id ? null : curr));
+    }, 160);
+  };
+
+  const scrollToFormTop = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const formEl = document.getElementById("order-form");
+        if (!formEl) return;
+        const headerEl = document.querySelector("header");
+        const headerBottom = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height) : 84;
+        const target = Math.max(0, window.scrollY + formEl.getBoundingClientRect().top - headerBottom - 16);
+        window.scrollTo({ top: target, behavior: reduced ? "auto" : "smooth" });
+      });
+    });
+  }, []);
+
+  const goToStep = useCallback(
+    (nextStep: number) => {
+      setFormError("");
+      setHoverInfo(null);
+      setPinnedInfo(null);
+      setStep(nextStep);
+      scrollToFormTop();
+    },
+    [scrollToFormTop]
+  );
 
   const set = (key: keyof typeof form, value: string | number) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -158,11 +219,10 @@ export function SuvarnaOrderForm({
   // What moving from Regular to Customized costs; 0 hides the upgrade prompts.
   const extraPerBottle = product?.customized.active ? Math.max(0, product.customized.priceMinor - product.regular.priceMinor) : 0;
 
-  // Keep the summary box in step with the form. Once an order exists (including
-  // one reopened from its reference link) the saved order's own figures are used.
+  // Keep the outer order experience in step with the form.
   const selection = useMemo<SuvarnaSelection>(() => {
     const place = { city: form.city.trim(), state: form.state };
-    if (created) {
+    if (created && step >= 2) {
       return {
         ...place,
         variant: created.variant,
@@ -182,9 +242,9 @@ export function SuvarnaOrderForm({
       discountMinor: previewDiscount,
       totalMinor: previewTotal,
     };
-  }, [created, variant, form.quantity, form.city, form.state, coupon, subtotal, previewDiscount, previewTotal]);
+  }, [created, step, variant, form.quantity, form.city, form.state, coupon, subtotal, previewDiscount, previewTotal]);
 
-  // Layout effect, so the form and the box change in the same frame.
+  // Layout effect, so the form and header summary change in the same frame.
   useLayoutEffect(() => {
     if (product) onSelectionChange?.(selection);
   }, [product, selection, onSelectionChange]);
@@ -267,23 +327,116 @@ export function SuvarnaOrderForm({
               totalMinor: o.totalMinor,
               currency: o.currency,
             });
+            setVariant(o.variant === "customized" ? "customized" : "regular");
             if (o.status === "PENDING_PAYMENT") setStep(2);
             else {
               setSubmitted(o.paymentStatus === "SUBMITTED" || o.paymentStatus === "VERIFIED");
               setStep(3);
             }
           }
+        } else {
+          // Restore in-progress form draft from sessionStorage (same tab only)
+          try {
+            const raw = window.sessionStorage.getItem(DRAFT_KEY);
+            if (raw) {
+              const saved = JSON.parse(raw) as {
+                variant?: ProductVariantId;
+                form?: typeof EMPTY_DETAILS;
+                couponCode?: string;
+                coupon?: AppliedCoupon | null;
+                couponMsg?: string;
+                step?: number;
+                created?: CreatedOrder | null;
+                editToken?: string | null;
+                lastSubmittedPayload?: string | null;
+                payment?: { payerName: string; upiReference: string };
+              };
+              if (saved.variant === "regular" || saved.variant === "customized") setVariant(saved.variant);
+              if (saved.form) setForm({ ...EMPTY_DETAILS, ...saved.form, website: "" });
+              if (typeof saved.couponCode === "string") setCouponCode(saved.couponCode);
+              if (saved.coupon) setCoupon(saved.coupon);
+              if (typeof saved.couponMsg === "string") setCouponMsg(saved.couponMsg);
+              if (saved.payment) setPayment({ payerName: saved.payment.payerName || "", upiReference: saved.payment.upiReference || "" });
+              if (saved.editToken) setEditToken(saved.editToken);
+              if (saved.lastSubmittedPayload) setLastSubmittedPayload(saved.lastSubmittedPayload);
+              if (saved.created?.reference) {
+                const statusRes = await fetch(`/api/suvarna/orders/${saved.created.reference}`, { cache: "no-store" });
+                const statusData = await statusRes.json().catch(() => null);
+                if (!cancelled && statusData?.ok) {
+                  const o = statusData.order;
+                  setCreated({
+                    reference: o.reference,
+                    variant: o.variant ?? "regular",
+                    status: o.status,
+                    paymentStatus: o.paymentStatus,
+                    productName: o.productName,
+                    quantity: o.quantity,
+                    subtotalMinor: o.subtotalMinor,
+                    discountMinor: o.discountMinor,
+                    couponCode: o.couponCode,
+                    couponError: null,
+                    totalMinor: o.totalMinor,
+                    currency: o.currency,
+                  });
+                  if (o.status === "PENDING_PAYMENT") {
+                    setStep(typeof saved.step === "number" && saved.step >= 0 && saved.step <= 2 ? saved.step : 2);
+                  } else {
+                    setSubmitted(o.paymentStatus === "SUBMITTED" || o.paymentStatus === "VERIFIED");
+                    setStep(3);
+                    window.sessionStorage.removeItem(DRAFT_KEY);
+                  }
+                } else {
+                  setStep(typeof saved.step === "number" && saved.step >= 0 && saved.step <= 1 ? saved.step : 0);
+                }
+              } else if (typeof saved.step === "number" && saved.step >= 0 && saved.step <= 1) {
+                setStep(saved.step);
+              }
+            }
+          } catch {
+            /* storage unavailable or invalid JSON */
+          }
         }
       } catch {
         if (!cancelled) setOrderingAvailable(false);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          hydratedRef.current = true;
+          setLoading(false);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [initialReference]);
+
+  // Persist draft in sessionStorage so going back or reloading never loses details.
+  useEffect(() => {
+    if (!hydratedRef.current || initialReference || typeof window === "undefined") return;
+    try {
+      if (submitted || step >= 3) {
+        window.sessionStorage.removeItem(DRAFT_KEY);
+        return;
+      }
+      window.sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          variant,
+          form: { ...form, website: "" },
+          couponCode,
+          coupon,
+          couponMsg,
+          step,
+          created,
+          editToken,
+          lastSubmittedPayload,
+          payment,
+        })
+      );
+    } catch {
+      /* ignore quota / privacy mode */
+    }
+  }, [initialReference, submitted, step, variant, form, couponCode, coupon, couponMsg, created, editToken, lastSubmittedPayload, payment]);
 
   function validateDetails(): boolean {
     const e: Record<string, string> = {};
@@ -295,23 +448,67 @@ export function SuvarnaOrderForm({
     if (!form.state.trim()) e.state = t.form.errState;
     if (!/^\d{6}$/.test(form.pincode.trim())) e.pincode = t.form.errPin;
     setErrors(e);
-    return Object.keys(e).length === 0;
+    if (Object.keys(e).length > 0) {
+      window.requestAnimationFrame(() => {
+        const firstInvalid = document.querySelector<HTMLElement>('#order-form [aria-invalid="true"]');
+        if (firstInvalid) {
+          firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+          firstInvalid.focus({ preventScroll: true });
+        }
+      });
+      return false;
+    }
+    return true;
+  }
+
+  function orderPayloadSnapshot() {
+    return JSON.stringify({
+      customerName: form.customerName.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      childName: form.childName.trim(),
+      childAge: form.childAge.trim(),
+      addressLine1: form.addressLine1.trim(),
+      addressLine2: form.addressLine2.trim(),
+      landmark: form.landmark.trim(),
+      city: form.city.trim(),
+      state: form.state.trim(),
+      pincode: form.pincode.trim(),
+      notes: form.notes.trim(),
+      quantity: form.quantity,
+      variant,
+      couponCode: coupon?.code || "",
+    });
   }
 
   async function placeOrder() {
+    const snapshot = orderPayloadSnapshot();
+    // If the user went back from Payment to review/edit, changed nothing, and returned:
+    if (created && created.status === "PENDING_PAYMENT" && editToken && snapshot === lastSubmittedPayload) {
+      goToStep(created.totalMinor === 0 ? 3 : 2);
+      return;
+    }
+
     setFormError("");
     setCreating(true);
     try {
-      const response = await fetch("/api/suvarna/orders", {
-        method: "POST",
+      const updatingExisting = Boolean(created && created.status === "PENDING_PAYMENT" && editToken);
+      const url = updatingExisting ? `/api/suvarna/orders/${created!.reference}` : "/api/suvarna/orders";
+      const response = await fetch(url, {
+        method: updatingExisting ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, variant, couponCode: coupon?.code || undefined }),
+        body: JSON.stringify({
+          ...form,
+          variant,
+          couponCode: coupon?.code || undefined,
+          ...(updatingExisting ? { editToken } : {}),
+        }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) {
         if (data.errors) {
           setErrors(data.errors);
-          setStep(0);
+          goToStep(0);
           setFormError(t.form.fixFields);
         } else {
           setFormError(data.error || t.form.networkError);
@@ -319,11 +516,13 @@ export function SuvarnaOrderForm({
         return;
       }
       setCreated(data as CreatedOrder);
+      if (data.editToken !== undefined) setEditToken(data.editToken ?? null);
+      setLastSubmittedPayload(snapshot);
       if (data.totalMinor === 0 || data.status === "CONFIRMED") {
         setSubmitted(true);
-        setStep(3);
+        goToStep(3);
       } else {
-        setStep(2);
+        goToStep(2);
       }
     } catch {
       setFormError(t.form.networkError);
@@ -355,7 +554,7 @@ export function SuvarnaOrderForm({
         return;
       }
       setSubmitted(true);
-      setStep(3);
+      goToStep(3);
     } catch {
       setFormError(t.form.networkError);
     } finally {
@@ -390,6 +589,11 @@ export function SuvarnaOrderForm({
   }
 
   const stepLabels = t.form.steps;
+  // Can return to Steps 0/1 whenever the user actually filled details in this browser
+  // and the order hasn't been finalized yet.
+  const canEditPrevious = !submitted && step < 3 && (!created || Boolean(editToken));
+  const deliverToLabel = [form.city.trim(), form.state].filter(Boolean).join(", ");
+  const infoOpenId = pinnedInfo ?? hoverInfo;
 
   return (
     // data-patient-enquiry makes the global FloatingActions slide away while this
@@ -397,22 +601,38 @@ export function SuvarnaOrderForm({
     <div data-patient-enquiry>
       <GoldBurst burst={burst} />
       <ol className="mb-6 grid grid-cols-4 gap-1.5" aria-label="Order progress">
-        {stepLabels.map((label, i) => (
-          <li
-            key={label}
-            aria-current={step === i ? "step" : undefined}
-            className={cn(
-              "rounded-xl px-2 py-2 text-center text-[11px] font-semibold sm:text-[12px]",
-              i < step || (step === 3 && submitted)
-                ? "bg-forest-950 text-saffron-300"
-                : i === step
-                  ? "bg-saffron-500/20 text-forest-950 ring-1 ring-saffron-500/50"
-                  : "bg-cream-100 text-forest-700/60"
-            )}
-          >
-            {label}
-          </li>
-        ))}
+        {stepLabels.map((label, i) => {
+          const completed = i < step || (step === 3 && submitted);
+          const active = i === step;
+          const clickable = i < step && canEditPrevious;
+          const pillCls = cn(
+            "flex h-full w-full items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-[11px] font-semibold transition sm:text-[12px]",
+            completed
+              ? "bg-forest-950 text-saffron-300"
+              : active
+                ? "bg-saffron-500/20 text-forest-950 ring-1 ring-saffron-500/50"
+                : "bg-cream-100 text-forest-700/60"
+          );
+          return (
+            <li key={label} aria-current={active ? "step" : undefined}>
+              {clickable ? (
+                <button
+                  type="button"
+                  onClick={() => goToStep(i)}
+                  className={cn(pillCls, "cursor-pointer hover:bg-forest-900")}
+                >
+                  <Check className="hidden h-3 w-3 shrink-0 sm:inline" strokeWidth={3} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              ) : (
+                <span className={pillCls}>
+                  {completed && <Check className="hidden h-3 w-3 shrink-0 sm:inline" strokeWidth={3} aria-hidden="true" />}
+                  <span>{label}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {formError && (
@@ -423,81 +643,104 @@ export function SuvarnaOrderForm({
 
       {/* STEP 0 — variant + details + address */}
       {step === 0 && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {/* Variant choice */}
           <fieldset>
             <legend className={labelCls}>{t.variants.heading}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {(["customized", "regular"] as ProductVariantId[]).map((id) => {
                 const v = product[id];
                 const selected = variant === id;
                 const isCustom = id === "customized";
                 const saved = v.strikeMinor && v.strikeMinor > v.priceMinor ? v.strikeMinor - v.priceMinor : 0;
+                const modalOpen = infoOpenId === id;
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={id}
-                    role="radio"
-                    aria-checked={selected}
                     data-on={selected}
-                    onClick={(e) => {
-                      const box = e.currentTarget.getBoundingClientRect();
-                      // Keyboard activation has no pointer position, so start from the card's centre.
-                      chooseVariant(id, e.clientX ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 });
-                    }}
                     className={cn(
-                      "flex flex-col rounded-2xl p-4 text-left transition",
+                      "relative flex flex-col rounded-2xl transition",
                       isCustom
-                        ? "sv-lux-card sv-sheen"
+                        ? "sv-lux-card"
                         : selected
                           ? "border-2 border-forest-950 bg-forest-950/[0.03] shadow-sm"
-                          : "border-2 border-forest-900/10 bg-white hover:border-saffron-500/60"
+                          : "border-2 border-forest-900/10 bg-white hover:border-saffron-500/60",
+                      modalOpen && "z-40"
                     )}
                   >
-                    {isCustom && (
-                      <span className="sv-gold-fill mb-2.5 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
-                        <Crown className="h-3 w-3" aria-hidden="true" />
-                        {t.luxe.ribbon}
-                      </span>
-                    )}
-                    <span className="flex w-full items-center justify-between gap-2">
-                      <span className={cn("flex items-center gap-1.5 font-bold", isCustom ? "sv-foil font-display text-[18px] leading-snug" : "text-[14px] text-forest-950")}>
-                        {isCustom ? t.variants.customized : t.variants.regular}
-                      </span>
-                      <span
-                        className={cn(
-                          "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2",
-                          isCustom
-                            ? selected ? "border-saffron-300 bg-saffron-300" : "border-saffron-300/70"
-                            : selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25"
-                        )}
-                      >
-                        {selected && <CheckCircle2 className={cn("h-3.5 w-3.5", isCustom ? "text-[#1d1608]" : "text-saffron-300")} />}
-                      </span>
-                    </span>
-                    <span className={cn("mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em]", isCustom ? "text-saffron-300" : "text-saffron-700")}>
-                      {isCustom ? t.variants.customBadge : t.variants.regularBadge}
-                    </span>
-                    <span className={cn("mt-1.5 block text-[12.5px] leading-relaxed", isCustom ? "text-cream-100/85" : "text-forest-800/75")}>
-                      {isCustom ? t.variants.customDesc : t.variants.regularDesc}
-                    </span>
-                    <span className="mt-2 flex w-full flex-wrap items-center gap-1.5">
-                      <span className={cn("font-bold", isCustom ? "font-display text-[24px] text-[#fbe6a8]" : "text-[17px] text-forest-950")}>{formatMinor(v.priceMinor, "INR")}</span>
-                      {saved > 0 && (
-                        <span className={cn("text-[12.5px] line-through", isCustom ? "text-cream-100/50" : "text-forest-900/45")}>{formatMinor(v.strikeMinor!, "INR")}</span>
-                      )}
-                      {saved > 0 && (
-                        <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1", isCustom ? "bg-saffron-300/15 text-[#fbe6a8] ring-saffron-300/40" : "bg-emerald-100 text-emerald-800 ring-emerald-600/20")}>
-                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                          {t.variants.save.replace("{amount}", formatMinor(saved, "INR"))}
+                    {isCustom && <span className="sv-sheen-layer" aria-hidden="true" />}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={(e) => {
+                        const box = e.currentTarget.getBoundingClientRect();
+                        // Keyboard activation has no pointer position, so start from the card's centre.
+                        chooseVariant(id, e.clientX ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+                      }}
+                      className="relative flex flex-1 flex-col p-5 text-left"
+                    >
+                      {isCustom && (
+                        <span className="sv-gold-fill mb-2.5 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
+                          <Crown className="h-3 w-3" aria-hidden="true" />
+                          {t.luxe.ribbon}
                         </span>
                       )}
-                    </span>
-                  </button>
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span className={cn("flex items-center gap-1.5 font-bold", isCustom ? "sv-foil font-display text-[20px] leading-snug" : "text-[16px] text-forest-950")}>
+                          {isCustom ? t.variants.customized : t.variants.regular}
+                        </span>
+                        <span
+                          className={cn(
+                            "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2",
+                            isCustom
+                              ? selected ? "border-saffron-300 bg-saffron-300" : "border-saffron-300/70"
+                              : selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25"
+                          )}
+                        >
+                          {selected && <CheckCircle2 className={cn("h-3.5 w-3.5", isCustom ? "text-[#1d1608]" : "text-saffron-300")} />}
+                        </span>
+                      </span>
+                      <span className={cn("mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em]", isCustom ? "text-saffron-300" : "text-saffron-700")}>
+                        {isCustom ? t.variants.customBadge : t.variants.regularBadge}
+                      </span>
+                      <span className={cn("mt-2 block text-[13px] leading-relaxed", isCustom ? "text-cream-100/85" : "text-forest-800/75")}>
+                        {isCustom ? t.variants.customDesc : t.variants.regularDesc}
+                      </span>
+                      <span className="mt-auto flex w-full flex-wrap items-center gap-2 pt-3">
+                        <span className={cn("font-bold", isCustom ? "font-display text-[26px] text-[#fbe6a8]" : "text-[19px] text-forest-950")}>{formatMinor(v.priceMinor, "INR")}</span>
+                        {saved > 0 && (
+                          <span className={cn("text-[13px] line-through", isCustom ? "text-cream-100/50" : "text-forest-900/45")}>{formatMinor(v.strikeMinor!, "INR")}</span>
+                        )}
+                        {saved > 0 && (
+                          <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1", isCustom ? "bg-saffron-300/15 text-[#fbe6a8] ring-saffron-300/40" : "bg-emerald-100 text-emerald-800 ring-emerald-600/20")}>
+                            <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                            {t.variants.save.replace("{amount}", formatMinor(saved, "INR"))}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+
+                    {/* Sibling footer inside the Type card with the hover/tap details modal */}
+                    <div className={cn("relative flex items-center justify-between gap-3 border-t px-5 py-3", isCustom ? "border-saffron-300/15" : "border-forest-900/10")}>
+                      <span className={cn("min-w-0 flex-1 text-[11.5px] leading-snug", isCustom ? "text-cream-100/70" : "text-forest-700/75")}>{v.packLabel}</span>
+                      <TypeDetailsModal
+                        variant={v}
+                        open={modalOpen}
+                        onOpenHover={() => openInfoHover(id)}
+                        onCloseHover={() => closeInfoHover(id)}
+                        onTogglePin={() => setPinnedInfo((curr) => (curr === id ? null : id))}
+                        onClose={() => {
+                          setHoverInfo((curr) => (curr === id ? null : curr));
+                          setPinnedInfo((curr) => (curr === id ? null : curr));
+                        }}
+                      />
+                    </div>
+                  </div>
                 );
               })}
             </div>
-            {variant === "customized" && <p className="mt-2 rounded-xl bg-saffron-500/10 px-3 py-2 text-[12px] leading-relaxed text-forest-800">{t.variants.customNote}</p>}
+            {variant === "customized" && <p className="mt-2.5 rounded-xl bg-saffron-500/10 px-3.5 py-2 text-[12.5px] leading-relaxed text-forest-800">{t.variants.customNote}</p>}
           </fieldset>
 
           {extraPerBottle > 0 && (
@@ -521,23 +764,24 @@ export function SuvarnaOrderForm({
             </Link>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
             <div>
               <label className={labelCls} htmlFor="sv-name">{t.form.fullName}</label>
-              <input id="sv-name" className={inputCls(Boolean(errors.customerName))} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} autoComplete="name" placeholder={t.form.fullNamePh} />
+              <input id="sv-name" aria-invalid={Boolean(errors.customerName) || undefined} className={inputCls(Boolean(errors.customerName))} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} autoComplete="name" placeholder={t.form.fullNamePh} />
               {errors.customerName && <p className="mt-1 text-xs text-red-600">{errors.customerName}</p>}
             </div>
             <div>
               <label className={labelCls} htmlFor="sv-phone">{t.form.phone}</label>
-              <input id="sv-phone" className={inputCls(Boolean(errors.phone))} value={form.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" inputMode="tel" placeholder={t.form.phonePh} />
+              <input id="sv-phone" aria-invalid={Boolean(errors.phone) || undefined} className={inputCls(Boolean(errors.phone))} value={form.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" inputMode="tel" placeholder={t.form.phonePh} />
               {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
             </div>
+            <div>
+              <label className={labelCls} htmlFor="sv-email">{t.form.email}</label>
+              <input id="sv-email" type="email" aria-invalid={Boolean(errors.email) || undefined} className={inputCls(Boolean(errors.email))} value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder={t.form.emailPh} />
+              {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
+            </div>
           </div>
-          <div>
-            <label className={labelCls} htmlFor="sv-email">{t.form.email}</label>
-            <input id="sv-email" type="email" className={inputCls(Boolean(errors.email))} value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder={t.form.emailPh} />
-            {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
-          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className={labelCls} htmlFor="sv-child">{t.form.childName}</label>
@@ -549,13 +793,13 @@ export function SuvarnaOrderForm({
             </div>
           </div>
 
-          <fieldset className="space-y-4 rounded-2xl border border-forest-900/10 bg-cream-100/50 p-4">
+          <fieldset className="space-y-4 rounded-2xl border border-forest-900/10 bg-cream-100/50 p-4 sm:p-5">
             <legend className="flex items-center gap-1.5 px-1 text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900">
               <PackageCheck className="h-4 w-4 text-saffron-700" /> {t.form.addressTitle}
             </legend>
             <div>
               <label className={labelCls} htmlFor="sv-addr1">{t.form.addr1}</label>
-              <input id="sv-addr1" className={inputCls(Boolean(errors.addressLine1))} value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} autoComplete="street-address" placeholder={t.form.addr1Ph} />
+              <input id="sv-addr1" aria-invalid={Boolean(errors.addressLine1) || undefined} className={inputCls(Boolean(errors.addressLine1))} value={form.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} autoComplete="street-address" placeholder={t.form.addr1Ph} />
               {errors.addressLine1 && <p className="mt-1 text-xs text-red-600">{errors.addressLine1}</p>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -571,7 +815,7 @@ export function SuvarnaOrderForm({
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label className={labelCls} htmlFor="sv-city">{t.form.city}</label>
-                <input id="sv-city" className={inputCls(Boolean(errors.city))} value={form.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" />
+                <input id="sv-city" aria-invalid={Boolean(errors.city) || undefined} className={inputCls(Boolean(errors.city))} value={form.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" />
                 {errors.city && <p className="mt-1 text-xs text-red-600">{errors.city}</p>}
               </div>
               <div>
@@ -582,7 +826,7 @@ export function SuvarnaOrderForm({
                   value={form.state}
                   onChange={(e) => set("state", e.target.value)}
                   autoComplete="address-level1"
-                  aria-invalid={Boolean(errors.state)}
+                  aria-invalid={Boolean(errors.state) || undefined}
                 >
                   <option value="">{t.form.statePh}</option>
                   {INDIAN_STATES.map((state) => (
@@ -593,7 +837,7 @@ export function SuvarnaOrderForm({
               </div>
               <div>
                 <label className={labelCls} htmlFor="sv-pin">{t.form.pincode}</label>
-                <input id="sv-pin" className={inputCls(Boolean(errors.pincode))} value={form.pincode} onChange={(e) => set("pincode", e.target.value)} autoComplete="postal-code" inputMode="numeric" maxLength={6} placeholder="452001" />
+                <input id="sv-pin" aria-invalid={Boolean(errors.pincode) || undefined} className={inputCls(Boolean(errors.pincode))} value={form.pincode} onChange={(e) => set("pincode", e.target.value)} autoComplete="postal-code" inputMode="numeric" maxLength={6} placeholder="452001" />
                 {errors.pincode && <p className="mt-1 text-xs text-red-600">{errors.pincode}</p>}
               </div>
             </div>
@@ -625,10 +869,6 @@ export function SuvarnaOrderForm({
                   <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden />
                 </button>
               </div>
-              {/* On phones the summary box sits above the form, out of view. */}
-              <p className="mt-1.5 text-[12.5px] text-forest-700 lg:hidden">
-                {formatMinor(unitPrice, "INR")} × {form.quantity} = <strong className="text-forest-950">{formatMinor(subtotal, "INR")}</strong>
-              </p>
             </div>
             <div>
               <label className={labelCls} htmlFor="sv-notes">{t.form.notes}</label>
@@ -637,15 +877,71 @@ export function SuvarnaOrderForm({
           </div>
           <input type="text" name="website" value={form.website} onChange={(e) => set("website", e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden />
 
-          <button
-            type="button"
-            onClick={() => {
-              if (validateDetails()) setStep(1);
-            }}
-            className={cn("w-full rounded-full px-6 py-3.5 text-sm font-semibold transition", primaryBtn)}
-          >
-            {t.form.continue}
-          </button>
+          {/* Live selection & savings summary bar before continuing */}
+          <div className="grid gap-4 rounded-2xl border border-saffron-500/35 bg-cream-50/90 p-4 sm:p-5 md:grid-cols-[1.25fr_1fr] md:items-center">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-saffron-700">{t.aside.yourSelection}</p>
+              <dl className="mt-2 space-y-1.5 text-[13px] leading-snug">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-forest-700">{t.form.product}</dt>
+                  <dd className="text-right font-semibold text-forest-950">{isLux ? t.variants.customized : t.variants.regular}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-forest-700">{t.form.qty}</dt>
+                  <dd className="text-right text-forest-950">{formatMinor(unitPrice, "INR")} × {form.quantity}</dd>
+                </div>
+                {mrpSubtotal > subtotal && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-forest-700">{t.deal.mrpTotal}</dt>
+                    <dd className="text-right text-forest-900/45 line-through">{formatMinor(mrpSubtotal, "INR")}</dd>
+                  </div>
+                )}
+                {productSaved > 0 && (
+                  <div className="flex justify-between gap-4 text-emerald-800">
+                    <dt>{t.deal.priceSavings}</dt>
+                    <dd className="text-right font-bold">− {formatMinor(productSaved, "INR")}</dd>
+                  </div>
+                )}
+                {deliverToLabel && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-forest-700">{t.form.deliverTo}</dt>
+                    <dd className="text-right text-forest-950">{deliverToLabel}</dd>
+                  </div>
+                )}
+                {coupon && (
+                  <div className="flex justify-between gap-4 text-emerald-800">
+                    <dt>{t.form.couponSavings} ({coupon.code})</dt>
+                    <dd className="text-right font-semibold">− {formatMinor(previewDiscount, "INR")}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-forest-900/10 pt-3 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[14px] font-bold text-forest-950">{t.form.total}</span>
+                <span className="font-display text-[26px] font-semibold text-forest-950">{formatMinor(previewTotal, "INR")}</span>
+              </div>
+              {productSaved + previewDiscount > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-700 px-3.5 py-2 text-white shadow-sm">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-bold">
+                    <BadgePercent className="h-4 w-4 text-saffron-300" aria-hidden="true" />
+                    {t.deal.youSaveLabel}
+                  </span>
+                  <strong className="font-display text-[17px]">{formatMinor(productSaved + previewDiscount, "INR")}</strong>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (validateDetails()) goToStep(1);
+                }}
+                className={cn("w-full rounded-full px-6 py-3.5 text-sm font-semibold transition", primaryBtn)}
+              >
+                {t.form.continue}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -764,7 +1060,7 @@ export function SuvarnaOrderForm({
           </div>
 
           <div className="flex gap-2">
-            <button type="button" onClick={() => setStep(0)} className="rounded-full border border-forest-900/20 px-5 py-3 text-sm font-semibold text-forest-900">
+            <button type="button" onClick={() => goToStep(0)} className="rounded-full border border-forest-900/20 px-5 py-3 text-sm font-semibold text-forest-900 transition hover:bg-cream-100">
               {t.form.back}
             </button>
             <button
@@ -774,7 +1070,11 @@ export function SuvarnaOrderForm({
               className={cn("flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold transition disabled:opacity-60", primaryBtn)}
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
-              {creating ? t.form.submitting : previewTotal === 0 ? t.form.placeOrderFree : t.form.placeOrder.replace("{amount}", formatMinor(previewTotal, "INR"))}
+              {creating
+                ? t.form.submitting
+                : previewTotal === 0
+                  ? t.form.placeOrderFree
+                  : (created && editToken ? t.form.continuePayment : t.form.placeOrder).replace("{amount}", formatMinor(previewTotal, "INR"))}
             </button>
           </div>
           <p className="flex items-center gap-1.5 text-[12px] text-forest-700/75">
@@ -873,15 +1173,27 @@ export function SuvarnaOrderForm({
                 <input id="sv-shot" type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setScreenshot(e.target.files?.[0] ?? null)} />
               </label>
             </div>
-            <button
-              type="button"
-              disabled={payBusy}
-              onClick={() => void submitPayment()}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-forest-950 px-6 py-3.5 text-sm font-semibold text-cream-50 transition hover:bg-forest-900 disabled:opacity-60"
-            >
-              {payBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-              {payBusy ? t.form.submitting : t.form.submitPayment}
-            </button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              {canEditPrevious && (
+                <button
+                  type="button"
+                  disabled={payBusy}
+                  onClick={() => goToStep(1)}
+                  className="rounded-full border border-forest-900/20 px-5 py-3.5 text-sm font-semibold text-forest-900 transition hover:bg-cream-100 disabled:opacity-50"
+                >
+                  {t.form.backToReview}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={payBusy}
+                onClick={() => void submitPayment()}
+                className={cn("flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold transition disabled:opacity-60", primaryBtn)}
+              >
+                {payBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+                {payBusy ? t.form.submitting : t.form.submitPayment}
+              </button>
+            </div>
             <p className="text-center text-[12px] text-forest-700/75">{t.form.verifyNote}</p>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/db";
-import { createOrder, SuvarnaError } from "@/lib/suvarna/store";
+import { createOrder, signOrderEditToken, SuvarnaError } from "@/lib/suvarna/store";
 import { validateOrder } from "@/lib/suvarna/validation";
 import { sendAdminNewOrder, sendOrderAcknowledgement, sendOrderConfirmation } from "@/lib/suvarna/mailer";
 
@@ -68,6 +68,7 @@ export async function POST(request: Request) {
         couponError,
         totalMinor: order.totalMinor,
         currency: order.currency,
+        editToken: signOrderEditToken(order.reference, order.createdAt),
       },
       { status: 201 }
     );

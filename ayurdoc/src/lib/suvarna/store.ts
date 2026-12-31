@@ -2,7 +2,7 @@
    the stored product price and coupon row — the browser never sets a total.
    Mirrors the VOPD booking flow: order → UPI payment submitted → the clinic
    verifies it in its bank/UPI account → order CONFIRMED + confirmation email. */
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import {
@@ -311,6 +311,28 @@ export type CreatedOrder = {
   couponError: string | null;
 };
 
+function editTokenSecret(): string | null {
+  const raw = process.env.VOPD_ADMIN_SESSION_SECRET?.trim() || process.env.DATABASE_URL?.trim();
+  return raw ? raw : null;
+}
+
+export function signOrderEditToken(reference: string, createdAt: Date): string | null {
+  const key = editTokenSecret();
+  if (!key) return null;
+  return createHmac("sha256", key)
+    .update(`suvarna-edit:${reference}:${createdAt.toISOString()}`)
+    .digest("base64url");
+}
+
+export function verifyOrderEditToken(reference: string, createdAt: Date, token: unknown): boolean {
+  if (typeof token !== "string" || !token) return false;
+  const expected = signOrderEditToken(reference, createdAt);
+  if (!expected) return false;
+  const a = Buffer.from(token, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function createOrder(input: OrderInput): Promise<CreatedOrder> {
   await ensureSuvarnaSchema();
   const product = await getProduct();
@@ -397,6 +419,129 @@ export async function createOrder(input: OrderInput): Promise<CreatedOrder> {
     const [order] = await tx.insert(suvarnaOrders).values(orderValues).returning();
 
     return { order, couponApplied, couponError };
+  });
+}
+
+/** Allows a customer who has gone back from the Payment step to update their
+ *  still-unpaid order (details, variant, quantity or coupon) without creating a
+ *  duplicate order row. Requires the HMAC editToken issued when the order was created. */
+export async function updatePendingOrder(
+  reference: string,
+  editToken: unknown,
+  input: OrderInput
+): Promise<CreatedOrder> {
+  await ensureSuvarnaSchema();
+  const product = await getProduct();
+  const variant = getVariant(product, input.variant);
+  if (!variant.active) {
+    throw new SuvarnaError(
+      input.variant === "customized"
+        ? "Customized Suvarnaprashan ordering is currently paused. Please choose Regular or contact the clinic."
+        : "Suvarnaprashan orders are currently paused. Please contact the clinic.",
+      "PRODUCT_INACTIVE"
+    );
+  }
+
+  const unitPriceMinor = variant.priceMinor;
+  const subtotalMinor = unitPriceMinor * input.quantity;
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(suvarnaOrders).where(eq(suvarnaOrders.reference, reference)).limit(1);
+    if (!existing) throw new SuvarnaError("Order not found.", "NOT_FOUND");
+    if (!verifyOrderEditToken(existing.reference, existing.createdAt, editToken)) {
+      throw new SuvarnaError("You do not have permission to edit this order.", "FORBIDDEN");
+    }
+    if (existing.status !== "PENDING_PAYMENT" || existing.paymentStatus !== "PENDING") {
+      throw new SuvarnaError("This order has already been submitted for verification or closed.", "ORDER_CLOSED");
+    }
+
+    if (existing.couponCode) {
+      await tx
+        .update(suvarnaCoupons)
+        .set({ usedCount: sql`GREATEST(0, ${suvarnaCoupons.usedCount} - 1)`, updatedAt: new Date() })
+        .where(eq(suvarnaCoupons.code, existing.couponCode));
+    }
+
+    let couponApplied: CouponPreview | null = null;
+    let couponError: string | null = null;
+    let discountMinor = 0;
+
+    if (input.couponCode) {
+      const [coupon] = await tx.select().from(suvarnaCoupons).where(eq(suvarnaCoupons.code, input.couponCode)).limit(1);
+      if (!coupon) {
+        couponError = "Coupon code not recognised — order placed without a discount.";
+      } else {
+        const problem = couponProblem(coupon);
+        if (problem) {
+          couponError = `${problem} Order placed without a discount.`;
+        } else {
+          discountMinor = computeDiscount(coupon, subtotalMinor);
+          if (discountMinor > 0) {
+            couponApplied = {
+              code: coupon.code,
+              kind: coupon.kind === "percent" ? "percent" : "fixed",
+              label: couponLabel(coupon),
+              discountMinor,
+            };
+            await tx
+              .update(suvarnaCoupons)
+              .set({ usedCount: sql`${suvarnaCoupons.usedCount} + 1`, updatedAt: new Date() })
+              .where(eq(suvarnaCoupons.id, coupon.id));
+          } else {
+            couponError = "This coupon does not reduce this order total.";
+          }
+        }
+      }
+    }
+
+    const now = new Date();
+    const totalMinor = Math.max(0, subtotalMinor - discountMinor);
+    const freeOrder = totalMinor === 0;
+
+    const [updated] = await tx
+      .update(suvarnaOrders)
+      .set({
+        variant: variant.id,
+        productName: variant.name ?? product.regular.name,
+        packLabel: variant.packLabel ?? product.regular.packLabel,
+        quantity: input.quantity,
+        unitPriceMinor,
+        subtotalMinor,
+        couponCode: couponApplied?.code ?? null,
+        discountMinor,
+        totalMinor,
+        customerName: input.customerName,
+        phone: input.phone,
+        email: input.email,
+        childName: input.childName ?? null,
+        childAge: input.childAge ?? null,
+        addressLine1: input.addressLine1,
+        addressLine2: input.addressLine2 ?? null,
+        landmark: input.landmark ?? null,
+        city: input.city,
+        state: input.state,
+        pincode: input.pincode,
+        notes: input.notes ?? null,
+        status: freeOrder ? "CONFIRMED" : "PENDING_PAYMENT",
+        paymentStatus: freeOrder ? "NOT_REQUIRED" : "PENDING",
+        verifiedAt: freeOrder ? now : null,
+        verifiedBy: freeOrder ? "coupon" : null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(suvarnaOrders.reference, reference),
+          eq(suvarnaOrders.status, "PENDING_PAYMENT"),
+          eq(suvarnaOrders.paymentStatus, "PENDING")
+        )
+      )
+      .returning();
+
+    if (!updated) {
+      throw new SuvarnaError("This order has already been submitted for verification or closed.", "ORDER_CLOSED");
+    }
+
+    return { order: updated, couponApplied, couponError };
   });
 }
 

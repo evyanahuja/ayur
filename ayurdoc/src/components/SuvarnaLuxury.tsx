@@ -8,12 +8,13 @@
    Every motion is switched off for visitors who prefer reduced motion.
    Wording lives in src/i18n/suvarna.ts under `luxe`. */
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Check, Crown, Minus, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Check, Crown, Info, Minus, ShieldCheck, Sparkles, X } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { formatMinor } from "@/content/vopd";
-import type { ProductVariantId } from "@/content/suvarna";
+import type { ProductVariant, ProductVariantId } from "@/content/suvarna";
 
 const GOLD_EDGE = "linear-gradient(90deg,#7a5618 0%,#f8e5a9 18%,#b9841f 36%,#fff3c6 55%,#c8922b 74%,#7a5618 100%)";
 
@@ -34,9 +35,10 @@ const LUXE_CSS = `
   background-size:200% 100%;color:#1d1608;animation:sv-edge 4s linear infinite}
 .sv-gold-fill:hover{filter:brightness(1.06)}
 .sv-sheen{position:relative;overflow:hidden;isolation:isolate}
-.sv-sheen::after{content:"";position:absolute;inset:0;pointer-events:none;
+.sv-sheen::after,.sv-sheen-layer::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(110deg,transparent 38%,rgba(255,244,205,.28) 50%,transparent 62%);
   transform:translateX(-120%);animation:sv-sheen 4.8s ease-in-out infinite}
+.sv-sheen-layer{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;isolation:isolate}
 .sv-motes{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .sv-motes i{position:absolute;bottom:-8px;border-radius:50%;background:#f8e5a9;opacity:0;
   box-shadow:0 0 8px 2px rgba(248,229,169,.55);animation:sv-rise linear infinite}
@@ -62,7 +64,7 @@ const LUXE_CSS = `
 @keyframes sv-slide{to{background-position:200% 0}}
 @media (prefers-reduced-motion:reduce){
   .sv-lux-card[data-on="true"],.sv-lux-frame,.sv-foil,.sv-gold-fill{animation:none}
-  .sv-sheen::after,.sv-motes,.sv-burst{display:none}
+  .sv-sheen::after,.sv-sheen-layer::after,.sv-motes,.sv-burst{display:none}
 }`;
 
 export function LuxeStyles() {
@@ -241,6 +243,174 @@ export function CompareCard({
             {t.luxe.upgradeCta}
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Course description, quality points and vaccination caution — shown inside a
+ *  hover modal (desktop) or tap modal (mobile/keyboard) on each Type card so the
+ *  form can span the full page width. */
+export function TypeDetailsModal({
+  variant,
+  open,
+  onOpenHover,
+  onCloseHover,
+  onTogglePin,
+  onClose,
+}: {
+  variant: ProductVariant;
+  open: boolean;
+  onOpenHover: () => void;
+  onCloseHover: () => void;
+  onTogglePin: () => void;
+  onClose: () => void;
+}) {
+  const { lang } = useLanguage();
+  const t = suvarnaDict(lang);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<{ openUp: boolean; maxH: number }>({ openUp: false, maxH: 520 });
+  const isCustom = variant.id === "customized";
+
+  const measurePlacement = () => {
+    const box = rootRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const headerEl = document.querySelector("header");
+    const headerBottom = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height) : 84;
+    const spaceBelow = window.innerHeight - box.bottom - 16;
+    const spaceAbove = box.top - headerBottom - 16;
+    const openUp = spaceBelow < 460 && spaceAbove > spaceBelow;
+    const maxH = Math.max(260, Math.min(540, openUp ? spaceAbove : spaceBelow));
+    setPlacement({ openUp, maxH });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onOutside = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onOutside);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onOutside);
+    };
+  }, [open, onClose]);
+
+  const cardBody = (
+    <div className={cn("overflow-hidden rounded-3xl border bg-white shadow-[0_28px_60px_-20px_rgba(5,20,16,0.45)]", isCustom ? "border-saffron-500/60" : "border-forest-900/15")}>
+      <div className={cn("relative px-5 py-4 text-cream-50", isCustom ? "sv-lux-head" : "bg-gradient-to-br from-forest-900 to-forest-950")}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-saffron-300">{t.aside.tag}</p>
+            <h3 className={cn("mt-1 font-display text-[20px] leading-snug", isCustom && "sv-foil")}>
+              {isCustom ? t.variants.customized : t.variants.regular}
+            </h3>
+            {variant.tagline && <p className="mt-1 text-[12.5px] leading-snug text-cream-100/80">{variant.tagline}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.luxe.detailsClose}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-cream-100 transition hover:bg-white/20"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-white/10 pt-2.5 text-[12px]">
+          <span className="text-cream-100/75">{t.aside.perCourse}</span>
+          <span className="flex items-baseline gap-2">
+            <span className="font-display text-[18px] text-saffron-300">{formatMinor(variant.priceMinor, "INR")}</span>
+            {variant.strikeMinor && variant.strikeMinor > variant.priceMinor && (
+              <span className="text-[12px] text-cream-100/50 line-through">{formatMinor(variant.strikeMinor, "INR")}</span>
+            )}
+          </span>
+        </div>
+      </div>
+
+      <div className="space-y-3 px-5 py-4 text-[13px] leading-relaxed text-forest-900/85">
+        <p>{variant.description}</p>
+        <p className="rounded-xl border border-forest-900/10 bg-cream-50 px-3 py-2 text-[12px] font-medium text-forest-900">
+          <span className="font-semibold text-forest-700">{t.form.pack}:</span> {variant.packLabel}
+        </p>
+        <ul className="space-y-1.5">
+          {t.aside.points.map((point) => (
+            <li key={point} className="flex gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span>{point}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="rounded-xl bg-cream-100 p-3 text-[12px] leading-relaxed text-forest-800/85">{t.aside.caution}</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative inline-block shrink-0"
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") {
+          measurePlacement();
+          onOpenHover();
+        }
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") onCloseHover();
+      }}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.stopPropagation();
+          measurePlacement();
+          onTogglePin();
+        }}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold transition",
+          isCustom
+            ? "bg-white/10 text-[#fbe6a8] ring-1 ring-saffron-300/40 hover:bg-white/20"
+            : "bg-cream-100 text-forest-800 ring-1 ring-forest-900/15 hover:bg-cream-200"
+        )}
+      >
+        <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{t.luxe.detailsTrigger}</span>
+      </button>
+
+      {open && (
+        <>
+          {/* Desktop hover/click modal anchored smoothly inside the wide form */}
+          <div
+            role="dialog"
+            aria-label={isCustom ? t.variants.customized : t.variants.regular}
+            style={{ maxHeight: `${placement.maxH}px` }}
+            className={cn(
+              "hidden sm:block absolute right-0 z-50 w-[min(470px,calc(100vw-3rem))] overflow-y-auto rounded-3xl shadow-[0_28px_60px_-20px_rgba(5,20,16,0.45)]",
+              placement.openUp ? "bottom-full mb-2" : "top-full mt-2"
+            )}
+          >
+            {cardBody}
+          </div>
+
+          {/* Mobile centered modal so narrow screens never clip */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isCustom ? t.variants.customized : t.variants.regular}
+            className="sm:hidden fixed inset-0 z-50 flex items-center justify-center bg-forest-950/60 p-4 backdrop-blur-[2px]"
+            onClick={onClose}
+          >
+            <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl" onClick={(e) => e.stopPropagation()}>
+              {cardBody}
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

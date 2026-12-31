@@ -8,6 +8,7 @@
 
 import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BadgePercent, Check, Copy, Gift, MessageCircle, PartyPopper, Share2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { formatMinor } from "@/content/vopd";
@@ -123,7 +124,7 @@ export function DealCelebration({
 }
 
 /** Referral block. Full card for the summary column; compact for the order-done step. */
-export function ReferFriendsCard({ compact = false }: { compact?: boolean }) {
+export function ReferFriendsCard({ compact = false, className }: { compact?: boolean; className?: string }) {
   const { lang } = useLanguage();
   const t = suvarnaDict(lang);
   const [copied, setCopied] = useState(false);
@@ -214,16 +215,23 @@ export function ReferFriendsCard({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <div className="relative mt-4 overflow-hidden rounded-3xl border border-saffron-400/25 bg-gradient-to-br from-forest-950 via-forest-900 to-[#0a2017] p-5 text-cream-50 shadow-[0_22px_50px_-28px_rgba(11,36,26,0.85)]">
+    <div
+      className={cn(
+        "relative mt-4 overflow-hidden rounded-3xl border border-saffron-400/25 bg-gradient-to-br from-forest-950 via-forest-900 to-[#0a2017] p-5 text-cream-50 shadow-[0_22px_50px_-28px_rgba(11,36,26,0.85)]",
+        className
+      )}
+    >
       <SavingsStyles />
       <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-saffron-500/15 blur-2xl" />
-      <div className="relative flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-saffron-500/20 text-saffron-300 ring-1 ring-saffron-400/30">
-          <Gift className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <p className="font-display text-[18px] leading-snug">{t.refer.title}</p>
+      <div>
+        <div className="relative flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-saffron-500/20 text-saffron-300 ring-1 ring-saffron-400/30">
+            <Gift className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <p className="font-display text-[18px] leading-snug">{t.refer.title}</p>
+        </div>
+        <p className="relative mt-2.5 text-[12.5px] leading-relaxed text-cream-100/80">{t.refer.body}</p>
       </div>
-      <p className="relative mt-2 text-[12.5px] leading-relaxed text-cream-100/80">{t.refer.body}</p>
       <div className="relative mt-4 space-y-2">
         <a
           href={waHref}
