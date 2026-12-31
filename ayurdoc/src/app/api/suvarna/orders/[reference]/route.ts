@@ -51,6 +51,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ re
       couponError,
       totalMinor: order.totalMinor,
       currency: order.currency,
+      createdAt: order.createdAt.toISOString(),
       editToken: signOrderEditToken(order.reference, order.createdAt),
     });
   } catch (error) {

@@ -21,6 +21,7 @@ export type OrderCardData = {
   productSavingsFormatted?: string;
   couponSavingsFormatted?: string;
   totalSavingsFormatted?: string;
+  orderDateFormatted?: string;
   customerName: string;
   childName: string;
   childAge: string;
@@ -114,6 +115,7 @@ async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
 
   const rows: [string, string][] = (
     [
+      ["Order date", data.orderDateFormatted || ""],
       ["Course", data.variantName],
       ["Product", data.productName],
       ["Quantity", `${data.quantity} bottle${data.quantity > 1 ? "s" : ""}`],

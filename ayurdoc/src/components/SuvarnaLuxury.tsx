@@ -197,33 +197,25 @@ export function CompareCard({
             <th
               scope="col"
               className={cn(
-                "w-[20%] px-1 py-1.5 text-center transition-colors",
+                "w-[20%] px-1 py-2 text-center transition-all duration-300",
                 chosen
-                  ? "bg-saffron-500/20 font-extrabold text-saffron-900 border-x-2 border-saffron-400"
-                  : "bg-saffron-500/5 font-semibold text-saffron-700/80"
+                  ? "bg-saffron-500/25 font-extrabold text-saffron-950 shadow-[inset_0_3px_0_#c8922b]"
+                  : "bg-saffron-500/5 font-semibold text-saffron-700/60 opacity-55"
               )}
+              aria-label={`${t.luxe.colCustom}${chosen ? ` — ${t.form.selectedBadge}` : ""}`}
             >
-              {chosen && (
-                <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full bg-saffron-400 px-1.5 py-0 text-[8.5px] font-extrabold uppercase tracking-wide text-forest-950 shadow-xs">
-                  ✓ {t.form.yourSelectionCol}
-                </span>
-              )}
               <span className="block">{t.luxe.colCustom}</span>
             </th>
             <th
               scope="col"
               className={cn(
-                "w-[20%] px-1 py-1.5 text-center transition-colors",
+                "w-[20%] px-1 py-2 text-center transition-all duration-300",
                 !chosen
-                  ? "bg-forest-950/10 font-extrabold text-forest-950 border-x-2 border-forest-900"
-                  : "font-semibold text-forest-700/70"
+                  ? "bg-forest-950/10 font-extrabold text-forest-950 shadow-[inset_0_3px_0_#0b2419]"
+                  : "font-semibold text-forest-700/60 opacity-55"
               )}
+              aria-label={`${t.variants.regular}${!chosen ? ` — ${t.form.selectedBadge}` : ""}`}
             >
-              {!chosen && (
-                <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full bg-forest-950 px-1.5 py-0 text-[8.5px] font-extrabold uppercase tracking-wide text-cream-50 shadow-xs">
-                  ✓ {t.form.yourSelectionCol}
-                </span>
-              )}
               <span className="block">{t.variants.regular}</span>
             </th>
           </tr>
@@ -232,10 +224,10 @@ export function CompareCard({
           {rows.map((row) => (
             <tr key={row.label} className="border-t border-forest-900/10">
               <th scope="row" className="px-2 py-1 text-left font-medium leading-tight sm:px-4">{row.label}</th>
-              <td className={cn("px-1 py-1 text-center transition-colors", chosen ? "bg-saffron-500/15 border-x-2 border-saffron-400 font-semibold" : "bg-saffron-500/5")}>
+              <td className={cn("px-1 py-1 text-center transition-all duration-300", chosen ? "bg-saffron-500/20 font-semibold" : "bg-saffron-500/5 opacity-55")}>
                 {yes(true)}
               </td>
-              <td className={cn("px-1 py-1 text-center transition-colors", !chosen ? "bg-forest-950/5 border-x-2 border-forest-900 font-semibold" : "")}>
+              <td className={cn("px-1 py-1 text-center transition-all duration-300", !chosen ? "bg-forest-950/10 font-semibold" : "opacity-55")}>
                 {row.regular ? (
                   yes(false)
                 ) : (

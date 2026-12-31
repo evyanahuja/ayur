@@ -68,6 +68,7 @@ export async function POST(request: Request) {
         couponError,
         totalMinor: order.totalMinor,
         currency: order.currency,
+        createdAt: order.createdAt.toISOString(),
         editToken: signOrderEditToken(order.reference, order.createdAt),
       },
       { status: 201 }

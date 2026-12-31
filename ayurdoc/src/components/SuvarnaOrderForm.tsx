@@ -56,6 +56,7 @@ type CreatedOrder = {
   couponError: string | null;
   totalMinor: number;
   currency: string;
+  createdAt?: string;
   editToken?: string | null;
 };
 
@@ -339,6 +340,7 @@ export function SuvarnaOrderForm({
               couponError: null,
               totalMinor: o.totalMinor,
               currency: o.currency,
+              createdAt: o.createdAt,
             });
             setVariant(o.variant === "customized" ? "customized" : "regular");
             if (o.status === "PENDING_PAYMENT") setStep(4);
@@ -390,6 +392,7 @@ export function SuvarnaOrderForm({
                     couponError: null,
                     totalMinor: o.totalMinor,
                     currency: o.currency,
+                    createdAt: o.createdAt,
                   });
                   if (o.status === "PENDING_PAYMENT") {
                     setStep(saved.step === 2 ? 4 : saved.step === 1 ? 3 : 2);
@@ -546,7 +549,10 @@ export function SuvarnaOrderForm({
         }
         return;
       }
-      setCreated(data as CreatedOrder);
+      setCreated({
+        ...(data as CreatedOrder),
+        createdAt: (data as CreatedOrder).createdAt ?? new Date().toISOString(),
+      });
       if (data.editToken !== undefined) setEditToken(data.editToken ?? null);
       setLastSubmittedPayload(snapshot);
       if (data.totalMinor === 0 || data.status === "CONFIRMED") {
@@ -1349,6 +1355,14 @@ export function SuvarnaOrderForm({
               <dt className="text-forest-700">{t.form.orderRef}</dt>
               <dd className="font-mono font-bold text-forest-950">{created.reference}</dd>
             </div>
+            {created.createdAt && !Number.isNaN(new Date(created.createdAt).getTime()) && (
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-forest-700">{t.form.orderDate}</dt>
+                <dd className="text-right font-medium text-forest-950">
+                  {new Date(created.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between gap-4 py-2.5">
               <dt className="text-forest-700">{t.form.productLabel}</dt>
               <dd className="text-right font-medium text-forest-950">{created.productName} × {created.quantity}</dd>
@@ -1404,6 +1418,9 @@ export function SuvarnaOrderForm({
               productSavingsFormatted: createdProductSaved > 0 ? formatMinor(createdProductSaved, "INR") : "",
               couponSavingsFormatted: created.discountMinor > 0 ? formatMinor(created.discountMinor, "INR") : "",
               totalSavingsFormatted: createdTotalSavings > 0 ? formatMinor(createdTotalSavings, "INR") : "",
+              orderDateFormatted: created.createdAt && !Number.isNaN(new Date(created.createdAt).getTime())
+                ? new Date(created.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                : "",
               customerName: form.customerName,
               childName: form.childName,
               childAge: form.childAge,
