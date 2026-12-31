@@ -217,12 +217,12 @@ export function validateCoupon(raw: unknown): ValidationResult<CouponInput> {
   };
 }
 
-export function validateOrderPayment(raw: { payerName: unknown; upiReference: unknown }): ValidationResult<{ payerName: string; upiReference: string }> {
+export function validateOrderPayment(raw: { payerName: unknown; upiReference: unknown }): ValidationResult<{ payerName: string; upiReference: string | null }> {
   const errors: Record<string, string> = {};
   const payerName = trim(raw.payerName, 120);
   if (payerName.length < 2) errors.payerName = "Enter the name of the person who paid.";
   const upiReference = trim(raw.upiReference, 80);
-  if (upiReference.length < 6) errors.upiReference = "Enter the UPI transaction reference (UTR) from your payment app.";
+  if (upiReference && upiReference.length < 4) errors.upiReference = "If entering a UTR, enter at least 4 characters.";
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { payerName, upiReference } };
+  return { ok: true, value: { payerName, upiReference: upiReference || null } };
 }

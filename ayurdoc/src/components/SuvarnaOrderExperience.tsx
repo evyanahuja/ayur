@@ -2,17 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BadgePercent, Crown, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { BadgePercent, MessageCircle, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SuvarnaOrderForm, type SuvarnaSelection } from "@/components/SuvarnaOrderForm";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
-import { formatMinor } from "@/content/vopd";
 import { SITE } from "@/content/site";
 import type { SuvarnaProduct } from "@/content/suvarna";
 import { PageMandalas, SectionMandalas } from "@/components/ScrollMandala";
 import { ReferFriendsCard } from "@/components/SuvarnaSavings";
-import { GoldMotes, LuxeStyles } from "@/components/SuvarnaLuxury";
+import { LuxeStyles } from "@/components/SuvarnaLuxury";
 
 export function SuvarnaOrderExperience({
   initialReference,
@@ -27,6 +26,7 @@ export function SuvarnaOrderExperience({
 
   // The order form reports every choice; the header pill & gold frame mirror it.
   const [selection, setSelection] = useState<SuvarnaSelection>({
+    step: 0,
     variant: "regular",
     quantity: 1,
     city: "",
@@ -36,10 +36,7 @@ export function SuvarnaOrderExperience({
     discountMinor: 0,
     totalMinor: product.regular.priceMinor,
   });
-  const chosen = product[selection.variant];
   const isLux = selection.variant === "customized";
-  const strikeUnitMinor = chosen.strikeMinor ?? chosen.priceMinor;
-  const totalSavedMinor = Math.max(0, strikeUnitMinor * selection.quantity - selection.subtotalMinor) + selection.discountMinor;
 
   // On phones the shared link lands on the hero; jump straight to the order
   // form (same section customers interact with). Runs once per page mount.
@@ -95,58 +92,17 @@ export function SuvarnaOrderExperience({
               isLux ? "sv-lux-frame" : "border-forest-900/10"
             )}
           >
-            {/* Compact live summary header inside the full-width card */}
-            <div
-              className={cn(
-                "relative mb-6 flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5",
-                isLux
-                  ? "sv-lux-head sv-sheen border-saffron-400/40 text-cream-50"
-                  : "border-forest-900/10 bg-cream-100/70 text-forest-950"
-              )}
-            >
-              {isLux && <GoldMotes />}
-              <div className="relative">
-                {isLux && (
-                  <span className="sv-gold-fill mb-2 inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em]">
-                    <Crown className="h-3 w-3" aria-hidden="true" />
-                    {t.luxe.seal}
-                  </span>
-                )}
-                <h2
-                  id="order-form-h"
-                  className={cn(
-                    "font-display text-[24px] leading-snug sm:text-[27px]",
-                    isLux ? "sv-foil" : "text-forest-950"
-                  )}
-                >
-                  {initialReference ? t.form.headingRef : t.form.heading}
-                </h2>
-                <p className={cn("mt-1 text-[13px]", isLux ? "text-cream-100/80" : "text-forest-800/70")}>
-                  {t.form.sub}
-                </p>
-              </div>
-
-              <div
-                className={cn(
-                  "relative flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5",
-                  isLux ? "border-saffron-300/30 bg-white/5" : "border-forest-900/10 bg-white"
-                )}
+            {/* Clean Heading — price removed from top so user chooses first */}
+            <div className="mb-6">
+              <h2
+                id="order-form-h"
+                className="font-display text-[26px] leading-snug text-forest-950 sm:text-[30px]"
               >
-                <div>
-                  <p className={cn("text-[10.5px] font-semibold uppercase tracking-[0.12em]", isLux ? "text-saffron-300" : "text-forest-700/75")}>
-                    {t.variants[selection.variant]} · {selection.quantity} {selection.quantity > 1 ? t.form.bottles : t.form.bottle}
-                  </p>
-                  <p className={cn("font-display text-[22px] font-semibold leading-tight", isLux ? "text-[#fbe6a8]" : "text-forest-950")}>
-                    {formatMinor(selection.totalMinor, "INR")}
-                  </p>
-                </div>
-                {totalSavedMinor > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-[11.5px] font-bold text-white shadow-sm">
-                    <BadgePercent className="h-3.5 w-3.5 text-saffron-300" aria-hidden="true" />
-                    {t.variants.save.replace("{amount}", formatMinor(totalSavedMinor, "INR"))}
-                  </span>
-                )}
-              </div>
+                {selection.step === 3 || initialReference ? t.form.headingReceived : t.form.heading}
+              </h2>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-forest-800/75">
+                {selection.step === 3 ? t.form.subReceived : t.form.sub}
+              </p>
             </div>
 
             <SuvarnaOrderForm initialReference={initialReference} onSelectionChange={setSelection} />

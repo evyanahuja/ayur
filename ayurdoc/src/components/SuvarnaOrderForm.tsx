@@ -6,15 +6,17 @@ import Link from "next/link";
 import {
   BadgePercent,
   Check,
-  CheckCircle2,
+  Copy,
   CreditCard,
   Crown,
+  Download,
   Loader2,
   Lock,
   MessageCircle,
   Minus,
   PackageCheck,
   Plus,
+  Share2,
   ShieldCheck,
   Sparkles,
   TrendingDown,
@@ -28,7 +30,7 @@ import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
 import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
-import { CompareCard, GoldBurst, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
+import { CompareCard, GoldBurst, GoldDropCelebration, TypeDetailsModal, downloadOrderReceiptCard, type Burst } from "@/components/SuvarnaLuxury";
 import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
@@ -60,6 +62,7 @@ type CreatedOrder = {
 
 /** What the customer has picked so far. The order header & summary mirror it. */
 export type SuvarnaSelection = {
+  step: number;
   variant: ProductVariantId;
   quantity: number;
   city: string;
@@ -140,6 +143,7 @@ export function SuvarnaOrderForm({
   const [hoverInfo, setHoverInfo] = useState<ProductVariantId | null>(null);
   const [pinnedInfo, setPinnedInfo] = useState<ProductVariantId | null>(null);
   const hoverCloseTimer = useRef<number | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const hydratedRef = useRef(false);
 
@@ -225,6 +229,7 @@ export function SuvarnaOrderForm({
     if (created && step >= 2) {
       return {
         ...place,
+        step,
         variant: created.variant,
         quantity: created.quantity,
         couponCode: created.couponCode,
@@ -235,6 +240,7 @@ export function SuvarnaOrderForm({
     }
     return {
       ...place,
+      step,
       variant,
       quantity: form.quantity,
       couponCode: coupon?.code ?? null,
@@ -534,8 +540,11 @@ export function SuvarnaOrderForm({
   async function submitPayment() {
     if (!created) return;
     const e: Record<string, string> = {};
-    if (payment.payerName.trim().length < 2) e.payerName = t.form.errPayer;
-    if (payment.upiReference.trim().length < 6) e.upiReference = t.form.errUtr;
+    const payer = (payment.payerName.trim() || form.customerName.trim());
+    if (payer.length < 2) e.payerName = t.form.errPayer;
+    const utrTrim = payment.upiReference.trim();
+    // UTR is optional; only validate minimum length if entered
+    if (utrTrim.length > 0 && utrTrim.length < 4) e.upiReference = t.form.errUtr;
     setPayErrors(e);
     if (Object.keys(e).length) return;
 
@@ -543,8 +552,8 @@ export function SuvarnaOrderForm({
     setFormError("");
     try {
       const fd = new FormData();
-      fd.set("payerName", payment.payerName);
-      fd.set("upiReference", payment.upiReference);
+      fd.set("payerName", payer);
+      fd.set("upiReference", utrTrim);
       if (screenshot) fd.set("screenshot", screenshot);
       const response = await fetch(`/api/suvarna/orders/${created.reference}/payment`, { method: "POST", body: fd });
       const data = await response.json();
@@ -564,9 +573,6 @@ export function SuvarnaOrderForm({
 
   const waClinic = `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
     created ? `Namaste, I have a question about my Suvarnaprashan order ${created.reference}.` : "Namaste, I have a question about ordering Suvarnaprashan."
-  )}`;
-  const waShare = `https://wa.me/?text=${encodeURIComponent(
-    `Namaste! Order Suvarnaprashan drops from Dr. Priyanka Likhar's clinic here: ${typeof window !== "undefined" ? window.location.origin : ""}/suvarnaprashan`
   )}`;
 
   if (loading) {
@@ -659,12 +665,14 @@ export function SuvarnaOrderForm({
                     key={id}
                     data-on={selected}
                     className={cn(
-                      "relative flex flex-col rounded-2xl transition",
+                      "relative flex flex-col rounded-2xl transition-all duration-300",
                       isCustom
-                        ? "sv-lux-card"
+                        ? selected
+                          ? "sv-lux-card ring-4 ring-saffron-400 shadow-xl"
+                          : "border-2 border-saffron-400/50 bg-[#161208]/90 text-cream-100 hover:border-saffron-400 shadow-sm"
                         : selected
-                          ? "border-2 border-forest-950 bg-forest-950/[0.03] shadow-sm"
-                          : "border-2 border-forest-900/10 bg-white hover:border-saffron-500/60",
+                          ? "border-2 border-forest-950 bg-forest-950/[0.04] ring-4 ring-forest-950/20 shadow-lg"
+                          : "border-2 border-forest-900/15 bg-white text-forest-950 hover:border-forest-900/35",
                       modalOpen && "z-40"
                     )}
                   >
@@ -687,18 +695,35 @@ export function SuvarnaOrderForm({
                         </span>
                       )}
                       <span className="flex w-full items-center justify-between gap-2">
-                        <span className={cn("flex items-center gap-1.5 font-bold", isCustom ? "sv-foil font-display text-[20px] leading-snug" : "text-[16px] text-forest-950")}>
-                          {isCustom ? t.variants.customized : t.variants.regular}
+                        <span className="flex items-center gap-1.5 font-bold">
+                          <span className={cn(isCustom ? "sv-foil font-display text-[20px] leading-snug" : "text-[16px] text-forest-950")}>
+                            {isCustom ? t.variants.customized : t.variants.regular}
+                          </span>
+                          {selected && (
+                            <span
+                              className={cn(
+                                "ml-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide shadow-xs",
+                                isCustom ? "bg-saffron-400 text-forest-950" : "bg-forest-950 text-cream-50"
+                              )}
+                            >
+                              <Check className="h-3 w-3" strokeWidth={3.5} />
+                              {t.form.selectedBadge}
+                            </span>
+                          )}
                         </span>
                         <span
                           className={cn(
-                            "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2",
-                            isCustom
-                              ? selected ? "border-saffron-300 bg-saffron-300" : "border-saffron-300/70"
-                              : selected ? "border-forest-950 bg-forest-950" : "border-forest-900/25"
+                            "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors",
+                            selected
+                              ? isCustom
+                                ? "border-saffron-400 bg-saffron-400 text-forest-950"
+                                : "border-forest-950 bg-forest-950 text-cream-50"
+                              : isCustom
+                                ? "border-saffron-300/40 bg-transparent text-transparent"
+                                : "border-forest-900/25 bg-transparent text-transparent"
                           )}
                         >
-                          {selected && <CheckCircle2 className={cn("h-3.5 w-3.5", isCustom ? "text-[#1d1608]" : "text-saffron-300")} />}
+                          {selected && <Check className="h-3 w-3" strokeWidth={3.5} />}
                         </span>
                       </span>
                       <span className={cn("mt-0.5 block text-[10.5px] font-semibold uppercase tracking-[0.1em]", isCustom ? "text-saffron-300" : "text-saffron-700")}>
@@ -931,6 +956,10 @@ export function SuvarnaOrderForm({
                   <strong className="font-display text-[17px]">{formatMinor(productSaved + previewDiscount, "INR")}</strong>
                 </div>
               )}
+              <div className="flex items-center gap-2 rounded-xl border border-saffron-400/40 bg-saffron-500/10 px-3.5 py-2 text-[12px] font-medium text-forest-900">
+                <BadgePercent className="h-4 w-4 shrink-0 text-saffron-700" />
+                <span>{t.form.couponNextStepHint}</span>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -1156,12 +1185,25 @@ export function SuvarnaOrderForm({
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls} htmlFor="sv-payer">{t.form.payerName}</label>
-                <input id="sv-payer" className={inputCls(Boolean(payErrors.payerName))} value={payment.payerName} onChange={(e) => setPayment((p) => ({ ...p, payerName: e.target.value }))} />
+                <input
+                  id="sv-payer"
+                  className={inputCls(Boolean(payErrors.payerName))}
+                  value={payment.payerName || form.customerName}
+                  onChange={(e) => setPayment((p) => ({ ...p, payerName: e.target.value }))}
+                  placeholder={t.form.fullNamePh}
+                />
                 {payErrors.payerName && <p className="mt-1 text-xs text-red-600">{payErrors.payerName}</p>}
               </div>
               <div>
-                <label className={labelCls} htmlFor="sv-utr">{t.form.utr}</label>
-                <input id="sv-utr" className={inputCls(Boolean(payErrors.upiReference))} value={payment.upiReference} onChange={(e) => setPayment((p) => ({ ...p, upiReference: e.target.value }))} placeholder={t.form.utrPh} />
+                <label className={labelCls} htmlFor="sv-utr">{t.form.utrOptional}</label>
+                <input
+                  id="sv-utr"
+                  className={inputCls(Boolean(payErrors.upiReference))}
+                  value={payment.upiReference}
+                  onChange={(e) => setPayment((p) => ({ ...p, upiReference: e.target.value }))}
+                  placeholder={t.form.utrPh}
+                />
+                <p className="mt-1 text-[11px] text-forest-700/70">{t.form.utrHint}</p>
                 {payErrors.upiReference && <p className="mt-1 text-xs text-red-600">{payErrors.upiReference}</p>}
               </div>
             </div>
@@ -1201,51 +1243,129 @@ export function SuvarnaOrderForm({
 
       {/* STEP 3 — done */}
       {step === 3 && created && (
-        <div className="space-y-4 text-center">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-            <CheckCircle2 className="h-8 w-8" />
-          </span>
+        <div className="space-y-6 text-center">
+          {/* Gold Drop Celebration (Swarna Bindu) with health reassurance and delivery timeline */}
+          <GoldDropCelebration />
+
           {created.status === "CONFIRMED" || created.totalMinor === 0 ? (
-            <>
-              <h3 className="font-display text-2xl text-forest-950">{t.form.confirmedTitle}</h3>
-              <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/75">
-                {created.totalMinor === 0 ? t.form.confirmedBodyFree : t.form.confirmedBodyPaid}
-              </p>
-            </>
+            <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/85">
+              {created.totalMinor === 0 ? t.form.confirmedBodyFree : t.form.confirmedBodyPaid}
+            </p>
           ) : (
-            <>
-              <h3 className="font-display text-2xl text-forest-950">{t.form.receivedTitle}</h3>
-              <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/75">{t.form.receivedBody.replace("{ref}", created.reference)}</p>
-            </>
+            <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/85">
+              {t.form.receivedBody.replace("{ref}", created.reference)}
+            </p>
           )}
-          <dl className="mx-auto max-w-md divide-y divide-forest-900/10 rounded-2xl border border-forest-900/10 bg-white p-4 text-left text-[13.5px]">
-            <div className="flex justify-between gap-4 py-2">
+
+          {/* Order Summary Card */}
+          <dl className="mx-auto max-w-lg divide-y divide-forest-900/10 rounded-2xl border border-forest-900/10 bg-white p-5 text-left text-[13.5px] shadow-xs">
+            <div className="flex justify-between gap-4 py-2.5">
               <dt className="text-forest-700">{t.form.orderRef}</dt>
-              <dd className="font-mono font-semibold text-forest-950">{created.reference}</dd>
+              <dd className="font-mono font-bold text-forest-950">{created.reference}</dd>
             </div>
-            <div className="flex justify-between gap-4 py-2">
+            <div className="flex justify-between gap-4 py-2.5">
               <dt className="text-forest-700">{t.form.productLabel}</dt>
-              <dd className="text-right text-forest-950">{created.productName} × {created.quantity}</dd>
+              <dd className="text-right font-medium text-forest-950">{created.productName} × {created.quantity}</dd>
             </div>
-            <div className="flex justify-between gap-4 py-2">
+            {form.childName && (
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-forest-700">Child</dt>
+                <dd className="text-right text-forest-950">{form.childName}{form.childAge ? ` · ${form.childAge}` : ""}</dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-4 py-2.5">
               <dt className="text-forest-700">{t.form.amountToPay}</dt>
-              <dd className="text-right font-semibold text-forest-950">{formatMinor(created.totalMinor, "INR")}</dd>
+              <dd className="text-right text-[16px] font-bold text-forest-950">{formatMinor(created.totalMinor, "INR")}</dd>
             </div>
-            <div className="flex justify-between gap-4 py-2">
+            <div className="flex justify-between gap-4 py-2.5">
+              <dt className="text-forest-700">{t.form.deliverTo}</dt>
+              <dd className="text-right text-forest-900/80 text-[12.5px]">
+                {form.customerName} · {form.city}, {form.state} {form.pincode}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4 py-2.5">
               <dt className="text-forest-700">{t.form.statusLabel}</dt>
               <dd className="text-right font-semibold text-amber-800">
                 {created.status === "CONFIRMED" || created.totalMinor === 0 ? t.form.statusConfirmed : t.form.statusPending}
               </dd>
             </div>
           </dl>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <a href={waClinic} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-4 py-2.5 text-[13px] font-semibold text-white">
-              <MessageCircle className="h-4 w-4" /> {t.form.askWhatsapp}
+
+          {/* Action buttons: Inform Doctor, Download Receipt Image, Share Unique Link */}
+          <div className="mx-auto flex max-w-lg flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
+            {/* Inform Doctor on WhatsApp */}
+            <a
+              href={`https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
+                t.form.informDoctorMsg
+                  .replace("{ref}", created.reference)
+                  .replace("{product}", created.productName)
+                  .replace("{qty}", String(created.quantity))
+                  .replace("{name}", form.customerName || "me")
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-[13.5px] font-bold text-white shadow-sm transition hover:brightness-95 active:scale-[0.99]"
+            >
+              <MessageCircle className="h-4 w-4" />
+              {t.form.informDoctor}
             </a>
-            <a href={waShare} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/20 px-4 py-2.5 text-[13px] font-semibold text-forest-900">
+
+            {/* Download Order Card Image with Doctor Branding */}
+            <button
+              type="button"
+              onClick={() => {
+                void downloadOrderReceiptCard({
+                  reference: created.reference,
+                  productName: created.productName,
+                  variantName: isLux ? t.variants.customized : t.variants.regular,
+                  quantity: created.quantity,
+                  totalFormatted: formatMinor(created.totalMinor, "INR"),
+                  customerName: form.customerName,
+                  childName: form.childName || undefined,
+                  childAge: form.childAge || undefined,
+                  addressLine1: form.addressLine1 || undefined,
+                  city: form.city,
+                  state: form.state,
+                  pincode: form.pincode,
+                  statusText: created.status === "CONFIRMED" || created.totalMinor === 0 ? t.form.statusConfirmed : t.form.statusPending,
+                  dateStr: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+                });
+              }}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-saffron-500/50 bg-saffron-50 px-5 py-3 text-[13.5px] font-bold text-forest-950 shadow-xs transition hover:bg-saffron-100"
+            >
+              <Download className="h-4 w-4 text-saffron-700" />
+              {t.form.saveCardBtn}
+            </button>
+          </div>
+
+          {/* Share Unique Order Link */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `Namaste! Here are the details for my Suvarnaprashan order (${created.reference}) from Dr. Priyanka Likhar's clinic: ${typeof window !== "undefined" ? window.location.origin : SITE.siteUrl}/suvarnaprashan?ref=${created.reference}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/20 bg-white px-4 py-2 text-[12.5px] font-semibold text-forest-900 transition hover:bg-cream-100"
+            >
+              <Share2 className="h-3.5 w-3.5" />
               {t.form.sharePage}
             </a>
+            <button
+              type="button"
+              onClick={() => {
+                const uniqueLink = `${typeof window !== "undefined" ? window.location.origin : SITE.siteUrl}/suvarnaprashan?ref=${created.reference}`;
+                void navigator.clipboard?.writeText(uniqueLink);
+                setShareCopied(true);
+                setTimeout(() => setShareCopied(false), 2000);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-forest-900/20 bg-white px-4 py-2 text-[12.5px] font-semibold text-forest-900 transition hover:bg-cream-100"
+            >
+              {shareCopied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+              {shareCopied ? "Link copied!" : "Copy unique link"}
+            </button>
           </div>
+
           <ReferFriendsCard compact />
           <p className="text-[12px] text-forest-700/70">{t.form.saveRef.replace("{ref}", created.reference)}</p>
         </div>

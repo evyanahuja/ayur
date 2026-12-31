@@ -9,7 +9,7 @@
    Wording lives in src/i18n/suvarna.ts under `luxe`. */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, Crown, Info, Minus, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Check, Crown, Info, Minus, ShieldCheck, Sparkles, Truck, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
@@ -191,19 +191,51 @@ export function CompareCard({
       <table className="w-full text-[12.5px] text-forest-900">
         <thead>
           <tr className="text-[10.5px] uppercase tracking-[0.08em]">
-            <th scope="col" className="px-4 py-2 text-left font-semibold">
+            <th scope="col" className="px-4 py-2.5 text-left font-semibold">
               <span className="sr-only">{t.luxe.compareTitle}</span>
             </th>
-            <th scope="col" className="w-[24%] bg-saffron-500/10 px-1 py-2 font-bold text-saffron-700">{t.luxe.colCustom}</th>
-            <th scope="col" className="w-[20%] px-1 py-2 font-semibold text-forest-700/70">{t.variants.regular}</th>
+            <th
+              scope="col"
+              className={cn(
+                "w-[26%] px-2 py-2.5 text-center transition-colors",
+                chosen
+                  ? "bg-saffron-500/20 font-extrabold text-saffron-900 border-x-2 border-saffron-400"
+                  : "bg-saffron-500/5 font-semibold text-saffron-700/80"
+              )}
+            >
+              {chosen && (
+                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-saffron-400 px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-forest-950 shadow-xs">
+                  ✓ {t.form.yourSelectionCol}
+                </span>
+              )}
+              <span className="block">{t.luxe.colCustom}</span>
+            </th>
+            <th
+              scope="col"
+              className={cn(
+                "w-[22%] px-2 py-2.5 text-center transition-colors",
+                !chosen
+                  ? "bg-forest-950/10 font-extrabold text-forest-950 border-x-2 border-forest-900"
+                  : "font-semibold text-forest-700/70"
+              )}
+            >
+              {!chosen && (
+                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-forest-950 px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-cream-50 shadow-xs">
+                  ✓ {t.form.yourSelectionCol}
+                </span>
+              )}
+              <span className="block">{t.variants.regular}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.label} className="border-t border-forest-900/10">
               <th scope="row" className="px-4 py-2 text-left font-medium leading-snug">{row.label}</th>
-              <td className="bg-saffron-500/10 px-1 py-2 text-center">{yes(true)}</td>
-              <td className="px-1 py-2 text-center">
+              <td className={cn("px-2 py-2 text-center transition-colors", chosen ? "bg-saffron-500/15 border-x-2 border-saffron-400 font-semibold" : "bg-saffron-500/5")}>
+                {yes(true)}
+              </td>
+              <td className={cn("px-2 py-2 text-center transition-colors", !chosen ? "bg-forest-950/5 border-x-2 border-forest-900 font-semibold" : "")}>
                 {row.regular ? (
                   yes(false)
                 ) : (
@@ -414,4 +446,293 @@ export function TypeDetailsModal({
       )}
     </div>
   );
+}
+
+/** Golden drop / Swarna Bindu celebration shown on the final step */
+export function GoldDropCelebration() {
+  const { lang } = useLanguage();
+  const t = suvarnaDict(lang);
+
+  return (
+    <div className="relative mx-auto my-5 max-w-lg overflow-hidden rounded-3xl border border-saffron-400/50 bg-gradient-to-b from-[#221808] via-[#120e06] to-[#0a0803] p-6 text-center text-cream-50 shadow-[0_24px_60px_-20px_rgba(200,146,43,0.45)]">
+      {/* Radiant golden aura */}
+      <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-saffron-400/20 blur-3xl" aria-hidden />
+
+      {/* Animated Gold Drop / Swarna Bindu */}
+      <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+        <span className="absolute h-20 w-20 animate-ping rounded-full border border-saffron-400/30 opacity-40 duration-1000" aria-hidden />
+        <span className="absolute h-24 w-24 animate-pulse rounded-full bg-saffron-500/10 blur-md" aria-hidden />
+
+        <svg viewBox="0 0 64 64" className="relative h-16 w-16 drop-shadow-[0_4px_16px_rgba(232,184,77,0.8)]" aria-hidden="true">
+          <defs>
+            <radialGradient id="swarnaDropGrad" cx="35%" cy="30%" r="65%">
+              <stop offset="0%" stopColor="#FFF9E0" />
+              <stop offset="35%" stopColor="#F8E5A9" />
+              <stop offset="70%" stopColor="#D9A648" />
+              <stop offset="100%" stopColor="#8A5A12" />
+            </radialGradient>
+          </defs>
+          <path
+            d="M32 6 C32 6 15 26 15 42 C15 51.5 22.5 58 32 58 C41.5 58 49 51.5 49 42 C49 26 32 6 32 6 Z"
+            fill="url(#swarnaDropGrad)"
+          />
+          <ellipse cx="26" cy="38" rx="3.5" ry="6" transform="rotate(-25 26 38)" fill="#FFFFFF" opacity="0.6" />
+          <circle cx="25" cy="26" r="2" fill="#FFFFFF" opacity="0.75" />
+        </svg>
+
+        <Sparkles className="absolute -top-1 -right-1 h-5 w-5 animate-pulse text-saffron-300" aria-hidden />
+        <Sparkles className="absolute bottom-1 -left-1 h-4 w-4 animate-pulse text-saffron-300" style={{ animationDelay: "600ms" }} aria-hidden />
+      </div>
+
+      <p className="mt-3 font-display text-[22px] font-light leading-snug text-[#fbe6a8]">
+        {t.form.goldDropThanks}
+      </p>
+
+      <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-cream-100/90">
+        {t.form.goldDropBlessing}
+      </p>
+
+      {/* 5-7 working days delivery timeline badge */}
+      <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-saffron-400/40 bg-white/10 px-4 py-1.5 text-[12.5px] font-semibold text-saffron-200">
+        <Truck className="h-4 w-4 text-saffron-300" aria-hidden />
+        <span>{t.form.deliveryTimeline}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Client-side HTML5 Canvas generator that creates a high-res branded Order Receipt Image */
+export async function downloadOrderReceiptCard(params: {
+  reference: string;
+  productName: string;
+  variantName: string;
+  quantity: number;
+  totalFormatted: string;
+  customerName: string;
+  childName?: string;
+  childAge?: string;
+  addressLine1?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  statusText: string;
+  dateStr: string;
+}) {
+  if (typeof document === "undefined") return;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const w = 1200;
+  const h = 1520;
+  canvas.width = w;
+  canvas.height = h;
+
+  // Background
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, "#081E15");
+  bgGrad.addColorStop(0.5, "#0B241A");
+  bgGrad.addColorStop(1, "#05140E");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  function roundRect(c: CanvasRenderingContext2D, x: number, y: number, rw: number, rh: number, r: number) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + rw - r, y);
+    c.quadraticCurveTo(x + rw, y, x + rw, y + r);
+    c.lineTo(x + rw, y + rh - r);
+    c.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+    c.lineTo(x + r, y + rh);
+    c.quadraticCurveTo(x, y + rh, x, y + rh - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  // Outer gold borders
+  ctx.save();
+  ctx.strokeStyle = "#D9A648";
+  ctx.lineWidth = 4;
+  roundRect(ctx, 24, 24, w - 48, h - 48, 32);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(217, 166, 72, 0.4)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 38, 38, w - 76, h - 76, 24);
+  ctx.stroke();
+
+  const drawCornerCircle = (cx: number, cy: number) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#E7C27D";
+    ctx.fill();
+  };
+  drawCornerCircle(48, 48);
+  drawCornerCircle(w - 48, 48);
+  drawCornerCircle(48, h - 48);
+  drawCornerCircle(w - 48, h - 48);
+  ctx.restore();
+
+  // Branding Header
+  ctx.textAlign = "center";
+  ctx.font = "bold 16px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#E7C27D";
+  ctx.fillText("PRAKRITI AYURVEDA CLINIC · INDORE", w / 2, 95);
+
+  ctx.font = "bold 40px 'Fraunces', Georgia, serif";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText("Dr. Priyanka Likhar", w / 2, 148);
+
+  ctx.font = "600 20px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#D4A24C";
+  ctx.fillText("MD (Pediatrics) · BAMS · Reg. No. 63934", w / 2, 185);
+
+  ctx.font = "400 17px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#D1DCD6";
+  ctx.fillText("Ayurvedic Child Health & Panchakarma Specialist", w / 2, 218);
+
+  // Divider
+  const divGrad = ctx.createLinearGradient(120, 0, w - 120, 0);
+  divGrad.addColorStop(0, "rgba(217, 166, 72, 0)");
+  divGrad.addColorStop(0.5, "rgba(217, 166, 72, 0.75)");
+  divGrad.addColorStop(1, "rgba(217, 166, 72, 0)");
+  ctx.strokeStyle = divGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(100, 252);
+  ctx.lineTo(w - 100, 252);
+  ctx.stroke();
+
+  // Certificate Pill
+  ctx.save();
+  ctx.fillStyle = "#C8922B";
+  roundRect(ctx, w / 2 - 190, 280, 380, 42, 21);
+  ctx.fill();
+  ctx.font = "bold 15px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#0B241A";
+  ctx.fillText("✨ SUVARNAPRASHAN SANSKAR ✨", w / 2, 306);
+  ctx.restore();
+
+  ctx.font = "bold 28px 'Fraunces', Georgia, serif";
+  ctx.fillStyle = "#FBE6A8";
+  ctx.fillText("Official Order Receipt & Dose Note", w / 2, 360);
+
+  // Inner Details Box
+  const cardX = 90;
+  const cardY = 395;
+  const cardW = w - 180;
+  const cardH = 820;
+
+  ctx.save();
+  ctx.fillStyle = "#123527";
+  roundRect(ctx, cardX, cardY, cardW, cardH, 24);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(217, 166, 72, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#1A4634";
+  roundRect(ctx, cardX, cardY, cardW, 100, 24);
+  ctx.fill();
+
+  ctx.textAlign = "left";
+  ctx.font = "600 14px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#E7C27D";
+  ctx.fillText("ORDER REFERENCE", cardX + 36, cardY + 42);
+
+  ctx.font = "bold 36px monospace, sans-serif";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(params.reference, cardX + 36, cardY + 80);
+
+  ctx.textAlign = "right";
+  ctx.font = "600 14px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#A7F3D0";
+  ctx.fillText("STATUS: " + params.statusText.toUpperCase(), cardX + cardW - 36, cardY + 42);
+
+  ctx.font = "500 16px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#D1DCD6";
+  ctx.fillText(params.dateStr, cardX + cardW - 36, cardY + 78);
+
+  let rowY = cardY + 150;
+  const drawRow = (label: string, value: string, isGold = false, isLarge = false) => {
+    ctx.textAlign = "left";
+    ctx.font = "600 17px Inter, system-ui, sans-serif";
+    ctx.fillStyle = "#A3BCB2";
+    ctx.fillText(label, cardX + 36, rowY);
+
+    ctx.textAlign = "right";
+    ctx.font = isLarge ? "bold 26px 'Fraunces', serif" : "bold 19px Inter, system-ui, sans-serif";
+    ctx.fillStyle = isGold ? "#FBE6A8" : "#FFFFFF";
+
+    let val = value;
+    if (ctx.measureText(val).width > 560) {
+      while (ctx.measureText(val + "…").width > 560 && val.length > 10) {
+        val = val.slice(0, -1);
+      }
+      val += "…";
+    }
+    ctx.fillText(val, cardX + cardW - 36, rowY);
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 36, rowY + 22);
+    ctx.lineTo(cardX + cardW - 36, rowY + 22);
+    ctx.stroke();
+
+    rowY += 68;
+  };
+
+  drawRow("Course Type", params.variantName, true);
+  drawRow("Product Course", params.productName);
+  drawRow("Quantity", `${params.quantity} Bottle${params.quantity > 1 ? "s" : ""}`);
+  if (params.childName) {
+    drawRow("Child Name & Age", `${params.childName}${params.childAge ? ` · ${params.childAge}` : ""}`, true);
+  }
+  drawRow("Customer Name", params.customerName);
+  const addr = [params.addressLine1, params.city, `${params.state || ""} ${params.pincode ? `— ${params.pincode}` : ""}`].filter(Boolean).join(", ");
+  drawRow("Delivery Address", addr);
+  drawRow("Total Amount Paid", params.totalFormatted, true, true);
+
+  // Delivery banner inside card
+  ctx.fillStyle = "#1A4634";
+  roundRect(ctx, cardX + 24, rowY + 10, cardW - 48, 64, 16);
+  ctx.fill();
+  ctx.strokeStyle = "#D9A648";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.font = "bold 17px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#A7F3D0";
+  ctx.fillText("📦 Expected Delivery: 5–7 Working Days Across India", w / 2, rowY + 48);
+
+  ctx.restore();
+
+  // Footer
+  ctx.textAlign = "center";
+  ctx.font = "italic 20px 'Fraunces', Georgia, serif";
+  ctx.fillStyle = "#FBE6A8";
+  ctx.fillText("🌿 “आयुष्यं वर्चस्यं मेध्यं च... May your child flourish with health, intellect & radiance.”", w / 2, 1280);
+
+  ctx.font = "500 16px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#D1DCD6";
+  ctx.fillText("Clinic WhatsApp: +91 98607 75010 · Email: drpriyankalikhar@gmail.com", w / 2, 1324);
+
+  ctx.font = "400 14px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#8FA89D";
+  ctx.fillText("Prakriti Ayurveda Clinic · Vijay Nagar, Indore (M.P.) · Labelled & Quality-Verified Drops", w / 2, 1358);
+
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Suvarnaprashan-Order-${params.reference}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, "image/png");
 }
