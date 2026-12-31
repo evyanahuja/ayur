@@ -9,10 +9,8 @@ import {
   Copy,
   CreditCard,
   Crown,
-  Download,
   Loader2,
   Lock,
-  MessageCircle,
   Minus,
   PackageCheck,
   Plus,
@@ -29,8 +27,9 @@ import { formatMinor } from "@/content/vopd";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
+import { OrderCardShare } from "@/components/SuvarnaOrderCard";
 import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
-import { CompareCard, GoldBurst, GoldDropCelebration, TypeDetailsModal, downloadOrderReceiptCard, type Burst } from "@/components/SuvarnaLuxury";
+import { CompareCard, GoldBurst, GoldDropCelebration, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
 import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
@@ -1291,52 +1290,26 @@ export function SuvarnaOrderForm({
             </div>
           </dl>
 
-          {/* Action buttons: Inform Doctor, Download Receipt Image, Share Unique Link */}
-          <div className="mx-auto flex max-w-lg flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
-            {/* Inform Doctor on WhatsApp */}
-            <a
-              href={`https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(
-                t.form.informDoctorMsg
-                  .replace("{ref}", created.reference)
-                  .replace("{product}", created.productName)
-                  .replace("{qty}", String(created.quantity))
-                  .replace("{name}", form.customerName || "me")
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-[13.5px] font-bold text-white shadow-sm transition hover:brightness-95 active:scale-[0.99]"
-            >
-              <MessageCircle className="h-4 w-4" />
-              {t.form.informDoctor}
-            </a>
-
-            {/* Download Order Card Image with Doctor Branding */}
-            <button
-              type="button"
-              onClick={() => {
-                void downloadOrderReceiptCard({
-                  reference: created.reference,
-                  productName: created.productName,
-                  variantName: isLux ? t.variants.customized : t.variants.regular,
-                  quantity: created.quantity,
-                  totalFormatted: formatMinor(created.totalMinor, "INR"),
-                  customerName: form.customerName,
-                  childName: form.childName || undefined,
-                  childAge: form.childAge || undefined,
-                  addressLine1: form.addressLine1 || undefined,
-                  city: form.city,
-                  state: form.state,
-                  pincode: form.pincode,
-                  statusText: created.status === "CONFIRMED" || created.totalMinor === 0 ? t.form.statusConfirmed : t.form.statusPending,
-                  dateStr: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-                });
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-saffron-500/50 bg-saffron-50 px-5 py-3 text-[13.5px] font-bold text-forest-950 shadow-xs transition hover:bg-saffron-100"
-            >
-              <Download className="h-4 w-4 text-saffron-700" />
-              {t.form.saveCardBtn}
-            </button>
-          </div>
+          {/* Order summary image: preview, send to the doctor, download */}
+          <OrderCardShare
+            data={{
+              reference: created.reference,
+              productName: created.productName,
+              variantName: created.variant === "customized" ? "Customized for my child" : "Regular",
+              quantity: created.quantity,
+              totalFormatted: formatMinor(created.totalMinor, "INR"),
+              customerName: form.customerName,
+              childName: form.childName,
+              childAge: form.childAge,
+              address: [form.addressLine1, form.addressLine2, form.city, form.state, form.pincode].filter(Boolean).join(", "),
+              statusText: created.status === "CONFIRMED" || created.totalMinor === 0 ? "Confirmed" : "Payment verification pending",
+            }}
+            message={t.form.informDoctorMsg
+              .replace("{ref}", created.reference)
+              .replace("{product}", created.productName)
+              .replace("{qty}", String(created.quantity))
+              .replace("{name}", form.childName || form.customerName || created.reference)}
+          />
 
           {/* Share Unique Order Link */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">

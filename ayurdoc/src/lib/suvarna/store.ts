@@ -576,7 +576,7 @@ export type OrderScreenshotInput = { mimeType: string; sizeBytes: number; data: 
 
 export async function submitOrderPayment(
   reference: string,
-  payment: { payerName: string; upiReference: string },
+  payment: { payerName: string; upiReference: string | null },
   screenshot?: OrderScreenshotInput
 ): Promise<SuvarnaOrder> {
   await ensureSuvarnaSchema();
