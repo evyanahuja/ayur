@@ -56,7 +56,7 @@ async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
       ["Child", [data.childName, data.childAge].filter(Boolean).join(" · ")],
       ["Ordered by", data.customerName],
       ["Deliver to", data.address],
-      ["Order amount", data.totalFormatted],
+      ["Amount paid", data.totalFormatted],
       ["Status", data.statusText],
     ] as [string, string][]
   ).filter(([, value]) => value);

@@ -9,7 +9,7 @@
    Wording lives in src/i18n/suvarna.ts under `luxe`. */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, Crown, Info, Minus, ShieldCheck, Sparkles, Truck, X } from "lucide-react";
+import { Check, Crown, Info, Minus, PartyPopper, ShieldCheck, Sparkles, Truck, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
@@ -448,53 +448,91 @@ export function TypeDetailsModal({
   );
 }
 
-/** Golden drop / Swarna Bindu celebration shown on the final step */
-export function GoldDropCelebration() {
+const PARTY_CSS = `
+.sv-party{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.sv-party b{position:absolute;bottom:-8px;border-radius:9999px;background:#f8e5a9;box-shadow:0 0 8px 2px rgba(248,229,169,.55);opacity:0;animation:sv-party-rise linear infinite}
+.sv-party s{position:absolute;top:-24px;border-radius:2px;opacity:0;animation:sv-party-fall linear infinite}
+.sv-party u{position:absolute;background:linear-gradient(90deg,#fff3c6,#e8b84d);opacity:0;animation:sv-party-twinkle ease-in-out infinite;
+  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.sv-party-pop{animation:sv-party-pop .7s cubic-bezier(.2,1.4,.4,1) both}
+.sv-party-ring{animation:sv-party-ring 2.4s ease-out infinite}
+@keyframes sv-party-rise{0%{opacity:0;transform:translateY(0)}18%{opacity:.9}100%{opacity:0;transform:translateY(-260px) translateX(12px)}}
+@keyframes sv-party-fall{0%{opacity:0;transform:translate3d(0,-10px,0) rotate(0)}10%{opacity:1}
+  100%{opacity:0;transform:translate3d(var(--dx),300px,0) rotate(var(--rot))}}
+@keyframes sv-party-twinkle{0%,100%{opacity:0;transform:scale(.45) rotate(0)}50%{opacity:.95;transform:scale(1) rotate(25deg)}}
+@keyframes sv-party-pop{from{opacity:0;transform:scale(.86) rotate(-6deg)}to{opacity:1;transform:none}}
+@keyframes sv-party-ring{0%{opacity:.55;transform:scale(.8)}100%{opacity:0;transform:scale(1.9)}}
+@media (prefers-reduced-motion:reduce){.sv-party{display:none}.sv-party-pop,.sv-party-ring{animation:none}}`;
+
+/** Gold dust and party props shown on the final step, once the order is in. */
+export function GoldPartyCelebration() {
   const { lang } = useLanguage();
   const t = suvarnaDict(lang);
 
+  const bits = useMemo(() => {
+    const rnd = seeded(21);
+    const golds = ["#f8e5a9", "#e8b84d", "#c8922b", "#fff3c6", "#d9a648"];
+    return {
+      dust: Array.from({ length: 18 }, (_, i) => ({
+        left: 2 + rnd() * 96, size: 2 + rnd() * 3, dur: 5 + rnd() * 5, delay: rnd() * 6, color: golds[i % golds.length],
+      })),
+      foil: Array.from({ length: 22 }, (_, i) => ({
+        left: rnd() * 100, w: 5 + rnd() * 6, h: 9 + rnd() * 30, dur: 4.5 + rnd() * 5, delay: rnd() * 7,
+        dx: Math.round((rnd() - 0.5) * 120), rot: Math.round((rnd() - 0.5) * 900), color: golds[i % golds.length],
+        round: i % 5 === 0,
+      })),
+      stars: Array.from({ length: 7 }, () => ({
+        left: 6 + rnd() * 88, top: 8 + rnd() * 72, size: 8 + rnd() * 10, dur: 2 + rnd() * 2.4, delay: rnd() * 3,
+      })),
+    };
+  }, []);
+
   return (
-    <div className="relative mx-auto my-5 max-w-lg overflow-hidden rounded-3xl border border-saffron-400/50 bg-gradient-to-b from-[#221808] via-[#120e06] to-[#0a0803] p-6 text-center text-cream-50 shadow-[0_24px_60px_-20px_rgba(200,146,43,0.45)]">
-      {/* Radiant golden aura */}
-      <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-saffron-400/20 blur-3xl" aria-hidden />
+    <div className="sv-party-pop relative mx-auto my-5 max-w-lg overflow-hidden rounded-3xl border border-saffron-400/60 bg-gradient-to-b from-[#241a08] via-[#120d06] to-[#080602] p-6 text-center text-cream-50 shadow-[0_24px_60px_-20px_rgba(200,146,43,0.5)]">
+      <style>{PARTY_CSS}</style>
+      <div className="pointer-events-none absolute -top-20 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-saffron-400/25 blur-3xl" aria-hidden="true" />
 
-      {/* Animated Gold Drop / Swarna Bindu */}
-      <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
-        <span className="absolute h-20 w-20 animate-ping rounded-full border border-saffron-400/30 opacity-40 duration-1000" aria-hidden />
-        <span className="absolute h-24 w-24 animate-pulse rounded-full bg-saffron-500/10 blur-md" aria-hidden />
-
-        <svg viewBox="0 0 64 64" className="relative h-16 w-16 drop-shadow-[0_4px_16px_rgba(232,184,77,0.8)]" aria-hidden="true">
-          <defs>
-            <radialGradient id="swarnaDropGrad" cx="35%" cy="30%" r="65%">
-              <stop offset="0%" stopColor="#FFF9E0" />
-              <stop offset="35%" stopColor="#F8E5A9" />
-              <stop offset="70%" stopColor="#D9A648" />
-              <stop offset="100%" stopColor="#8A5A12" />
-            </radialGradient>
-          </defs>
-          <path
-            d="M32 6 C32 6 15 26 15 42 C15 51.5 22.5 58 32 58 C41.5 58 49 51.5 49 42 C49 26 32 6 32 6 Z"
-            fill="url(#swarnaDropGrad)"
+      {/* Gold dust rising, foil confetti falling, twinkling stars */}
+      <div className="sv-party" aria-hidden="true">
+        {bits.dust.map((d, i) => (
+          <b key={`d${i}`} style={{ left: `${d.left}%`, width: d.size, height: d.size, background: d.color, animationDuration: `${d.dur}s`, animationDelay: `${d.delay}s` }} />
+        ))}
+        {bits.foil.map((f, i) => (
+          <s
+            key={`f${i}`}
+            style={{
+              left: `${f.left}%`, width: f.w, height: f.round ? f.w : f.h, background: f.color,
+              borderRadius: f.round ? "9999px" : 2, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s`,
+              ["--dx" as string]: `${f.dx}px`, ["--rot" as string]: `${f.rot}deg`,
+            } as CSSProperties}
           />
-          <ellipse cx="26" cy="38" rx="3.5" ry="6" transform="rotate(-25 26 38)" fill="#FFFFFF" opacity="0.6" />
-          <circle cx="25" cy="26" r="2" fill="#FFFFFF" opacity="0.75" />
-        </svg>
-
-        <Sparkles className="absolute -top-1 -right-1 h-5 w-5 animate-pulse text-saffron-300" aria-hidden />
-        <Sparkles className="absolute bottom-1 -left-1 h-4 w-4 animate-pulse text-saffron-300" style={{ animationDelay: "600ms" }} aria-hidden />
+        ))}
+        {bits.stars.map((st, i) => (
+          <u key={`s${i}`} style={{ left: `${st.left}%`, top: `${st.top}%`, width: st.size, height: st.size, animationDuration: `${st.dur}s`, animationDelay: `${st.delay}s` }} />
+        ))}
       </div>
 
-      <p className="mt-3 font-display text-[22px] font-light leading-snug text-[#fbe6a8]">
+      {/* Party popper in a gold medallion with come-and-go rings */}
+      <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+        <span className="sv-party-ring absolute inset-0 rounded-full border border-saffron-300/60" aria-hidden="true" />
+        <span className="sv-party-ring absolute inset-0 rounded-full border border-saffron-300/40" style={{ animationDelay: "800ms" }} aria-hidden="true" />
+        <span className="sv-gold-fill relative grid h-16 w-16 place-items-center rounded-full shadow-[0_8px_26px_-6px_rgba(232,184,77,0.9)]">
+          <PartyPopper className="h-8 w-8 text-[#1d1608]" aria-hidden="true" />
+        </span>
+        <Sparkles className="absolute -right-1 top-0 h-5 w-5 animate-pulse text-saffron-300" aria-hidden="true" />
+        <Sparkles className="absolute bottom-1 -left-1 h-4 w-4 animate-pulse text-saffron-300" style={{ animationDelay: "600ms" }} aria-hidden="true" />
+      </div>
+
+      <p className="relative mt-3 font-display text-[22px] font-light leading-snug text-[#fbe6a8]">
         {t.form.goldDropThanks}
       </p>
 
-      <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-cream-100/90">
+      <p className="relative mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-cream-100/90">
         {t.form.goldDropBlessing}
       </p>
 
-      {/* 5-7 working days delivery timeline badge */}
-      <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-saffron-400/40 bg-white/10 px-4 py-1.5 text-[12.5px] font-semibold text-saffron-200">
-        <Truck className="h-4 w-4 text-saffron-300" aria-hidden />
+      <div className="relative mt-4 inline-flex items-center gap-2 rounded-full border border-saffron-400/40 bg-white/10 px-4 py-1.5 text-[12.5px] font-semibold text-saffron-200">
+        <Truck className="h-4 w-4 text-saffron-300" aria-hidden="true" />
         <span>{t.form.deliveryTimeline}</span>
       </div>
     </div>

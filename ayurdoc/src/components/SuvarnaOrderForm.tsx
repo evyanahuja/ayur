@@ -29,7 +29,7 @@ import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
 import { OrderCardShare } from "@/components/SuvarnaOrderCard";
 import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
-import { CompareCard, GoldBurst, GoldDropCelebration, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
+import { CompareCard, GoldBurst, GoldPartyCelebration, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
 import type { ProductVariantId, SuvarnaProduct } from "@/content/suvarna";
 
 type UpiConfig = {
@@ -1244,7 +1244,7 @@ export function SuvarnaOrderForm({
       {step === 3 && created && (
         <div className="space-y-6 text-center">
           {/* Gold Drop Celebration (Swarna Bindu) with health reassurance and delivery timeline */}
-          <GoldDropCelebration />
+          <GoldPartyCelebration />
 
           {created.status === "CONFIRMED" || created.totalMinor === 0 ? (
             <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/85">
@@ -1273,7 +1273,7 @@ export function SuvarnaOrderForm({
               </div>
             )}
             <div className="flex justify-between gap-4 py-2.5">
-              <dt className="text-forest-700">{t.form.amountToPay}</dt>
+              <dt className="text-forest-700">{t.form.amountPaid}</dt>
               <dd className="text-right text-[16px] font-bold text-forest-950">{formatMinor(created.totalMinor, "INR")}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2.5">
