@@ -219,6 +219,14 @@ export function SuvarnaOrderForm({
   const strikeUnitPrice = activeVariant?.strikeMinor ?? unitPrice;
   const mrpSubtotal = strikeUnitPrice * form.quantity;
   const productSaved = Math.max(0, mrpSubtotal - subtotal);
+  const totalSavings = productSaved + previewDiscount;
+  // Savings for the order already created (Payment / Done steps).
+  const createdMrpTotal = created && activeVariant
+    ? (activeVariant.strikeMinor ?? activeVariant.priceMinor) * created.quantity
+    : 0;
+  const createdProductSaved = created ? Math.max(0, createdMrpTotal - created.subtotalMinor) : 0;
+  const createdTotalSavings = created ? createdProductSaved + created.discountMinor : 0;
+  const firstName = form.customerName.trim().split(/\s+/)[0] || "";
   // What moving from Regular to Customized costs; 0 hides the upgrade prompts.
   const extraPerBottle = product?.customized.active ? Math.max(0, product.customized.priceMinor - product.regular.priceMinor) : 0;
 
@@ -675,6 +683,7 @@ export function SuvarnaOrderForm({
                 const selected = variant === id;
                 const isCustom = id === "customized";
                 const saved = v.strikeMinor && v.strikeMinor > v.priceMinor ? v.strikeMinor - v.priceMinor : 0;
+                const cardSaved = saved * form.quantity;
                 const modalOpen = infoOpenId === id;
                 return (
                   <div
@@ -753,10 +762,10 @@ export function SuvarnaOrderForm({
                         {saved > 0 && (
                           <span className={cn("text-[13px] line-through", isCustom ? "text-cream-100/50" : "text-forest-900/45")}>{formatMinor(v.strikeMinor!, "INR")}</span>
                         )}
-                        {saved > 0 && (
-                          <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1", isCustom ? "bg-saffron-300/15 text-[#fbe6a8] ring-saffron-300/40" : "bg-emerald-100 text-emerald-800 ring-emerald-600/20")}>
+                        {cardSaved > 0 && (
+                          <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm", isCustom ? "bg-saffron-300 text-forest-950" : "bg-emerald-700 text-white")}>
                             <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                            {t.variants.save.replace("{amount}", formatMinor(saved, "INR"))}
+                            {(form.quantity > 1 ? t.variants.saveTotal : t.variants.save).replace("{amount}", formatMinor(cardSaved, "INR"))}
                           </span>
                         )}
                       </span>
@@ -767,6 +776,7 @@ export function SuvarnaOrderForm({
                       <span className={cn("min-w-0 flex-1 text-[11.5px] leading-snug", isCustom ? "text-cream-100/70" : "text-forest-700/75")}>{v.packLabel}</span>
                       <TypeDetailsModal
                         variant={v}
+                        quantity={form.quantity}
                         open={modalOpen}
                         onOpenHover={() => openInfoHover(id)}
                         onCloseHover={() => closeInfoHover(id)}
@@ -966,7 +976,15 @@ export function SuvarnaOrderForm({
             <span className="text-[12.5px] font-semibold text-forest-900">
               {isLux ? t.variants.customized : t.variants.regular} · {form.quantity} {form.quantity > 1 ? t.form.bottles : t.form.bottle}
             </span>
-            <span className="font-display text-[22px] font-bold text-forest-950">{formatMinor(previewTotal, "INR")}</span>
+            <span className="flex flex-wrap items-center gap-2">
+              {totalSavings > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
+                  <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                  {t.deal.youSaveLabel} {formatMinor(totalSavings, "INR")}
+                </span>
+              )}
+              <span className="font-display text-[22px] font-bold text-forest-950">{formatMinor(previewTotal, "INR")}</span>
+            </span>
           </div>
 
           <div className="flex gap-2 pt-1">
@@ -1019,7 +1037,7 @@ export function SuvarnaOrderForm({
                 <dd className="text-right line-through">{formatMinor(mrpSubtotal, "INR")}</dd>
               </div>
             )}
-            {productSaved > 0 && !coupon && (
+            {productSaved > 0 && (
               <div className="flex justify-between gap-4 py-2 font-semibold text-emerald-800">
                 <dt className="flex items-center gap-1.5">
                   <TrendingDown className="h-4 w-4" aria-hidden="true" />
@@ -1032,6 +1050,15 @@ export function SuvarnaOrderForm({
               <div className="flex justify-between gap-4 py-2 text-emerald-800">
                 <dt>{t.form.couponTitle.replace("?", "")} {coupon.code} ({coupon.label})</dt>
                 <dd className="text-right font-semibold">− {formatMinor(previewDiscount, "INR")}</dd>
+              </div>
+            )}
+            {totalSavings > 0 && (
+              <div className="my-1 flex justify-between gap-4 rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white">
+                <dt className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4 text-saffron-300" aria-hidden="true" />
+                  {t.deal.totalSavedLabel}
+                </dt>
+                <dd className="text-right">{formatMinor(totalSavings, "INR")}</dd>
               </div>
             )}
             <div className="flex justify-between gap-4 py-2">
@@ -1135,10 +1162,34 @@ export function SuvarnaOrderForm({
               <dt className="text-forest-700">{t.form.productLabel}</dt>
               <dd className="text-right text-forest-950">{created.productName} × {created.quantity}</dd>
             </div>
+            {createdMrpTotal > created.subtotalMinor && (
+              <div className="flex justify-between gap-4 py-2 text-forest-700/75">
+                <dt>{t.deal.mrpTotal}</dt>
+                <dd className="text-right line-through">{formatMinor(createdMrpTotal, "INR")}</dd>
+              </div>
+            )}
+            {createdProductSaved > 0 && (
+              <div className="flex justify-between gap-4 py-2 font-semibold text-emerald-800">
+                <dt className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4" aria-hidden="true" />
+                  {t.deal.priceSavings}
+                </dt>
+                <dd className="text-right">− {formatMinor(createdProductSaved, "INR")}</dd>
+              </div>
+            )}
             {created.discountMinor > 0 && (
               <div className="flex justify-between gap-4 py-2 text-emerald-800">
                 <dt>{t.form.couponSavings}{created.couponCode ? ` (${created.couponCode})` : ""}</dt>
                 <dd className="text-right font-semibold">− {formatMinor(created.discountMinor, "INR")}</dd>
+              </div>
+            )}
+            {createdTotalSavings > 0 && (
+              <div className="my-1 flex justify-between gap-4 rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white">
+                <dt className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4 text-saffron-300" aria-hidden="true" />
+                  {t.deal.totalSavedLabel}
+                </dt>
+                <dd className="text-right">{formatMinor(createdTotalSavings, "INR")}</dd>
               </div>
             )}
             <div className="flex justify-between gap-4 py-2">
@@ -1172,6 +1223,12 @@ export function SuvarnaOrderForm({
                   <p><span className="font-semibold">{t.form.beneficiary}</span> {upi.beneficiaryName}</p>
                   <p className="mt-1"><span className="font-semibold">{t.form.upiId}</span> {upi.upiId}</p>
                   <p className="mt-1"><span className="font-semibold">{t.form.amount}</span> {formatMinor(created.totalMinor, "INR")}</p>
+                  {createdTotalSavings > 0 && (
+                    <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[11.5px] font-bold text-white">
+                      <TrendingDown className="h-3 w-3 text-saffron-300" aria-hidden="true" />
+                      {t.deal.youSaveLabel} {formatMinor(createdTotalSavings, "INR")}
+                    </p>
+                  )}
                   <p className="mt-1"><span className="font-semibold">{t.form.mention}</span> {created.reference}</p>
                   {(upi.instructions?.length ? upi.instructions : t.form.payInstructions).map((line) => (
                     <p key={line} className="mt-2 text-[12px] text-forest-700/80">{line}</p>
@@ -1255,7 +1312,26 @@ export function SuvarnaOrderForm({
       {step === 5 && created && (
         <div className="space-y-6 text-center">
           {/* Gold Drop Celebration (Swarna Bindu) with health reassurance and delivery timeline */}
-          <GoldPartyCelebration />
+          <GoldPartyCelebration firstName={firstName} />
+
+          {createdTotalSavings > 0 && (
+            <div className="mx-auto max-w-lg rounded-2xl border border-emerald-700/20 bg-emerald-700 px-5 py-4 text-left text-white shadow-lg shadow-emerald-900/15">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-[13px] font-bold">
+                  <TrendingDown className="h-5 w-5 text-saffron-300" aria-hidden="true" />
+                  {t.deal.totalSavedLabel}
+                </span>
+                <strong className="font-display text-[26px] leading-none">{formatMinor(createdTotalSavings, "INR")}</strong>
+              </div>
+              {(createdProductSaved > 0 || created.discountMinor > 0) && (
+                <p className="mt-2 text-[12px] leading-relaxed text-emerald-50">
+                  {createdProductSaved > 0 && `${t.deal.priceSavings}: ${formatMinor(createdProductSaved, "INR")}`}
+                  {createdProductSaved > 0 && created.discountMinor > 0 ? " · " : ""}
+                  {created.discountMinor > 0 && `${t.form.couponSavings}: ${formatMinor(created.discountMinor, "INR")}`}
+                </p>
+              )}
+            </div>
+          )}
 
           {created.status === "CONFIRMED" || created.totalMinor === 0 ? (
             <p className="mx-auto max-w-md text-[14px] leading-relaxed text-forest-800/85">
@@ -1281,6 +1357,21 @@ export function SuvarnaOrderForm({
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-forest-700">Child</dt>
                 <dd className="text-right text-forest-950">{form.childName}{form.childAge ? ` · ${form.childAge}` : ""}</dd>
+              </div>
+            )}
+            {createdMrpTotal > created.subtotalMinor && (
+              <div className="flex justify-between gap-4 py-2.5 text-forest-700/75">
+                <dt>{t.deal.mrpTotal}</dt>
+                <dd className="text-right line-through">{formatMinor(createdMrpTotal, "INR")}</dd>
+              </div>
+            )}
+            {createdTotalSavings > 0 && (
+              <div className="my-1 flex justify-between gap-4 rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white">
+                <dt className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4 text-saffron-300" aria-hidden="true" />
+                  {t.deal.totalSavedLabel}
+                </dt>
+                <dd className="text-right">{formatMinor(createdTotalSavings, "INR")}</dd>
               </div>
             )}
             <div className="flex justify-between gap-4 py-2.5">
@@ -1309,6 +1400,10 @@ export function SuvarnaOrderForm({
               variantName: created.variant === "customized" ? "Customized for my child" : "Regular",
               quantity: created.quantity,
               totalFormatted: formatMinor(created.totalMinor, "INR"),
+              mrpTotalFormatted: createdMrpTotal > created.subtotalMinor ? formatMinor(createdMrpTotal, "INR") : "",
+              productSavingsFormatted: createdProductSaved > 0 ? formatMinor(createdProductSaved, "INR") : "",
+              couponSavingsFormatted: created.discountMinor > 0 ? formatMinor(created.discountMinor, "INR") : "",
+              totalSavingsFormatted: createdTotalSavings > 0 ? formatMinor(createdTotalSavings, "INR") : "",
               customerName: form.customerName,
               childName: form.childName,
               childAge: form.childAge,

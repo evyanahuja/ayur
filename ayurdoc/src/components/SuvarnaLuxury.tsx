@@ -9,7 +9,7 @@
    Wording lives in src/i18n/suvarna.ts under `luxe`. */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, Crown, Info, Minus, PartyPopper, ShieldCheck, Sparkles, Truck, X } from "lucide-react";
+import { Check, Crown, Info, Minus, PartyPopper, ShieldCheck, Sparkles, TrendingDown, Truck, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
@@ -177,7 +177,7 @@ export function CompareCard({
   ];
   const yes = (gold: boolean) => (
     <>
-      <Check className={gold ? "mx-auto h-4 w-4 text-saffron-700" : "mx-auto h-4 w-4 text-forest-700/60"} strokeWidth={3} aria-hidden="true" />
+      <Check className={gold ? "mx-auto h-3.5 w-3.5 text-saffron-700" : "mx-auto h-3.5 w-3.5 text-forest-700/60"} strokeWidth={3} aria-hidden="true" />
       <span className="sr-only">{t.luxe.included}</span>
     </>
   );
@@ -188,23 +188,23 @@ export function CompareCard({
         <Crown className="h-4 w-4 shrink-0 text-saffron-300" aria-hidden="true" />
         {t.luxe.compareTitle}
       </p>
-      <table className="w-full text-[12.5px] text-forest-900">
+      <table className="w-full text-[10.5px] leading-none text-forest-900 sm:text-[12px]">
         <thead>
           <tr className="text-[10.5px] uppercase tracking-[0.08em]">
-            <th scope="col" className="px-4 py-2.5 text-left font-semibold">
+            <th scope="col" className="px-2 py-1.5 text-left font-semibold sm:px-4">
               <span className="sr-only">{t.luxe.compareTitle}</span>
             </th>
             <th
               scope="col"
               className={cn(
-                "w-[26%] px-2 py-2.5 text-center transition-colors",
+                "w-[20%] px-1 py-1.5 text-center transition-colors",
                 chosen
                   ? "bg-saffron-500/20 font-extrabold text-saffron-900 border-x-2 border-saffron-400"
                   : "bg-saffron-500/5 font-semibold text-saffron-700/80"
               )}
             >
               {chosen && (
-                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-saffron-400 px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-forest-950 shadow-xs">
+                <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full bg-saffron-400 px-1.5 py-0 text-[8.5px] font-extrabold uppercase tracking-wide text-forest-950 shadow-xs">
                   ✓ {t.form.yourSelectionCol}
                 </span>
               )}
@@ -213,14 +213,14 @@ export function CompareCard({
             <th
               scope="col"
               className={cn(
-                "w-[22%] px-2 py-2.5 text-center transition-colors",
+                "w-[20%] px-1 py-1.5 text-center transition-colors",
                 !chosen
                   ? "bg-forest-950/10 font-extrabold text-forest-950 border-x-2 border-forest-900"
                   : "font-semibold text-forest-700/70"
               )}
             >
               {!chosen && (
-                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-forest-950 px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-cream-50 shadow-xs">
+                <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full bg-forest-950 px-1.5 py-0 text-[8.5px] font-extrabold uppercase tracking-wide text-cream-50 shadow-xs">
                   ✓ {t.form.yourSelectionCol}
                 </span>
               )}
@@ -231,16 +231,16 @@ export function CompareCard({
         <tbody>
           {rows.map((row) => (
             <tr key={row.label} className="border-t border-forest-900/10">
-              <th scope="row" className="px-4 py-2 text-left font-medium leading-snug">{row.label}</th>
-              <td className={cn("px-2 py-2 text-center transition-colors", chosen ? "bg-saffron-500/15 border-x-2 border-saffron-400 font-semibold" : "bg-saffron-500/5")}>
+              <th scope="row" className="px-2 py-1 text-left font-medium leading-tight sm:px-4">{row.label}</th>
+              <td className={cn("px-1 py-1 text-center transition-colors", chosen ? "bg-saffron-500/15 border-x-2 border-saffron-400 font-semibold" : "bg-saffron-500/5")}>
                 {yes(true)}
               </td>
-              <td className={cn("px-2 py-2 text-center transition-colors", !chosen ? "bg-forest-950/5 border-x-2 border-forest-900 font-semibold" : "")}>
+              <td className={cn("px-1 py-1 text-center transition-colors", !chosen ? "bg-forest-950/5 border-x-2 border-forest-900 font-semibold" : "")}>
                 {row.regular ? (
                   yes(false)
                 ) : (
                   <>
-                    <Minus className="mx-auto h-4 w-4 text-forest-900/25" aria-hidden="true" />
+                    <Minus className="mx-auto h-3.5 w-3.5 text-forest-900/25" aria-hidden="true" />
                     <span className="sr-only">{t.luxe.notIncluded}</span>
                   </>
                 )}
@@ -285,6 +285,7 @@ export function CompareCard({
  *  form can span the full page width. */
 export function TypeDetailsModal({
   variant,
+  quantity = 1,
   open,
   onOpenHover,
   onCloseHover,
@@ -292,6 +293,7 @@ export function TypeDetailsModal({
   onClose,
 }: {
   variant: ProductVariant;
+  quantity?: number;
   open: boolean;
   onOpenHover: () => void;
   onCloseHover: () => void;
@@ -303,6 +305,9 @@ export function TypeDetailsModal({
   const rootRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{ openUp: boolean; maxH: number }>({ openUp: false, maxH: 520 });
   const isCustom = variant.id === "customized";
+  const modalSaved = variant.strikeMinor && variant.strikeMinor > variant.priceMinor
+    ? (variant.strikeMinor - variant.priceMinor) * quantity
+    : 0;
 
   const measurePlacement = () => {
     const box = rootRef.current?.getBoundingClientRect();
@@ -358,6 +363,12 @@ export function TypeDetailsModal({
             <span className="font-display text-[18px] text-saffron-300">{formatMinor(variant.priceMinor, "INR")}</span>
             {variant.strikeMinor && variant.strikeMinor > variant.priceMinor && (
               <span className="text-[12px] text-cream-100/50 line-through">{formatMinor(variant.strikeMinor, "INR")}</span>
+            )}
+            {modalSaved > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                <TrendingDown className="h-3 w-3 text-saffron-300" aria-hidden="true" />
+                {(quantity > 1 ? t.variants.saveTotal : t.variants.save).replace("{amount}", formatMinor(modalSaved, "INR"))}
+              </span>
             )}
           </span>
         </div>
@@ -465,7 +476,7 @@ const PARTY_CSS = `
 @media (prefers-reduced-motion:reduce){.sv-party{display:none}.sv-party-pop,.sv-party-ring{animation:none}}`;
 
 /** Gold dust and party props shown on the final step, once the order is in. */
-export function GoldPartyCelebration() {
+export function GoldPartyCelebration({ firstName }: { firstName?: string }) {
   const { lang } = useLanguage();
   const t = suvarnaDict(lang);
 
@@ -524,7 +535,7 @@ export function GoldPartyCelebration() {
       </div>
 
       <p className="relative mt-3 font-display text-[22px] font-light leading-snug text-[#fbe6a8]">
-        {t.form.goldDropThanks}
+        {firstName ? t.form.goldDropThanks.replace("{name}", firstName) : t.form.goldDropThanksNoName}
       </p>
 
       <p className="relative mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-cream-100/90">

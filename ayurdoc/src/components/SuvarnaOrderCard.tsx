@@ -17,6 +17,10 @@ export type OrderCardData = {
   variantName: string;
   quantity: number;
   totalFormatted: string;
+  mrpTotalFormatted?: string;
+  productSavingsFormatted?: string;
+  couponSavingsFormatted?: string;
+  totalSavingsFormatted?: string;
   customerName: string;
   childName: string;
   childAge: string;
@@ -116,6 +120,10 @@ async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
       ["Child", [data.childName, data.childAge].filter(Boolean).join(" · ")],
       ["Ordered by", data.customerName],
       ["Deliver to", data.address],
+      ["MRP total", data.mrpTotalFormatted || ""],
+      ["Price savings", data.productSavingsFormatted ? `− ${data.productSavingsFormatted}` : ""],
+      ["Coupon savings", data.couponSavingsFormatted ? `− ${data.couponSavingsFormatted}` : ""],
+      ["Total savings", data.totalSavingsFormatted || ""],
       ["Amount paid", data.totalFormatted],
       ["Status", data.statusText],
     ] as [string, string][]
@@ -212,16 +220,38 @@ async function renderOrderCard(data: OrderCardData): Promise<Blob | null> {
 
   let y = py + 44;
   for (const row of laid) {
+    const rowH = Math.max(44, row.lines.length * 36 + 6);
+    const isTotalSavings = row.label === "Total savings";
+    const isMrp = row.label === "MRP total";
+
+    if (isTotalSavings) {
+      ctx.fillStyle = "#e8f3ec";
+      roundRectPath(ctx, px + 20, y - 2, pw - 40, rowH + 4, 12);
+      ctx.fill();
+    }
+
     ctx.textAlign = "left";
-    ctx.font = `700 23px ${SANS}`;
-    ctx.fillStyle = "#607d73";
+    ctx.font = `${isTotalSavings ? 800 : 700} 23px ${SANS}`;
+    ctx.fillStyle = isTotalSavings ? "#166534" : "#607d73";
     ctx.fillText(row.label, px + 40, y + 20);
 
     ctx.textAlign = "right";
-    ctx.font = `700 27px ${SANS}`;
-    ctx.fillStyle = "#0b241a";
-    row.lines.forEach((text, i) => ctx.fillText(text, px + pw - 40, y + 20 + i * 36));
-    y += Math.max(44, row.lines.length * 36 + 6) + 18;
+    ctx.font = `${isTotalSavings ? 800 : 700} 27px ${SANS}`;
+    ctx.fillStyle = isTotalSavings ? "#166534" : "#0b241a";
+    row.lines.forEach((text, i) => {
+      const ty = y + 20 + i * 36;
+      ctx.fillText(text, px + pw - 40, ty);
+      if (isMrp) {
+        const tw = ctx.measureText(text).width;
+        ctx.strokeStyle = "rgba(11,36,26,0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px + pw - 40 - tw, ty - 8);
+        ctx.lineTo(px + pw - 40, ty - 8);
+        ctx.stroke();
+      }
+    });
+    y += rowH + 18;
 
     ctx.strokeStyle = "rgba(18,53,39,0.1)";
     ctx.lineWidth = 1;
