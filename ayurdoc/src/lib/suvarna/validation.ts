@@ -3,6 +3,7 @@
    the stored product price and coupon row on every request. */
 
 import type { ProductVariantId } from "@/content/suvarna";
+import { formatAge, parseDob } from "@/lib/age";
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
 
@@ -19,6 +20,7 @@ export type OrderInput = {
   phone: string;
   email: string;
   childName?: string;
+  childDob?: string;
   childAge?: string;
   addressLine1: string;
   addressLine2?: string;
@@ -63,6 +65,11 @@ export function validateOrder(raw: unknown): ValidationResult<OrderInput> {
   if (!quantity || quantity < 1 || quantity > 10) errors.quantity = "Quantity must be between 1 and 10.";
 
   const variant: ProductVariantId = body.variant === "customized" ? "customized" : "regular";
+  const childDobRaw = trim(body.childDob, 10);
+  const childDob = childDobRaw || undefined;
+  if (childDob && !parseDob(childDob)) errors.childDob = "Please select a valid date of birth that is not in the future.";
+  // Never trust a browser-supplied age when a DOB is present.
+  const childAge = childDob ? formatAge(childDob) || undefined : trim(body.childAge, 40) || undefined;
 
   if (Object.keys(errors).length) return { ok: false, errors };
 
@@ -73,7 +80,8 @@ export function validateOrder(raw: unknown): ValidationResult<OrderInput> {
       phone,
       email,
       childName: trim(body.childName, 120) || undefined,
-      childAge: trim(body.childAge, 40) || undefined,
+      childDob,
+      childAge,
       addressLine1,
       addressLine2: trim(body.addressLine2, 200) || undefined,
       landmark: trim(body.landmark, 200) || undefined,

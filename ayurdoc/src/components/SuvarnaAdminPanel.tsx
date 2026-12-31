@@ -48,6 +48,7 @@ type Order = {
   phone: string;
   email: string;
   childName: string | null;
+  childDob: string | null;
   childAge: string | null;
   addressLine1: string;
   addressLine2: string | null;
@@ -492,7 +493,13 @@ export function SuvarnaAdminPanel() {
                 ["Type", selected.variant === "customized" ? "Customized — made specifically for the child" : "Regular monthly course"],
                 ["Customer", `${selected.customerName} · ${selected.phone}`],
                 ["Email", selected.email],
-                ["Child", selected.childName ? `${selected.childName}${selected.childAge ? ` (${selected.childAge})` : ""}` : "—"],
+                ["Child", selected.childName || selected.childDob || selected.childAge
+                  ? [
+                      selected.childName,
+                      selected.childAge ? `Age: ${selected.childAge}` : "",
+                      selected.childDob ? `DOB: ${formatIsoDateToDDMMYYYY(selected.childDob)}` : "",
+                    ].filter(Boolean).join(" · ")
+                  : "—"],
                 ["Address", [selected.addressLine1, selected.addressLine2, selected.landmark, `${selected.city}, ${selected.state} — ${selected.pincode}`].filter(Boolean).join(", ")],
                 ["Product", `${selected.productName} (${selected.packLabel}) × ${selected.quantity}`],
                 ["Subtotal", formatMinor(selected.subtotalMinor, "INR")],

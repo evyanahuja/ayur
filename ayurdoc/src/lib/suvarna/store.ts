@@ -65,6 +65,7 @@ export async function ensureSuvarnaSchema(): Promise<void> {
       await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_strike_minor integer`);
       await db.execute(sql`ALTER TABLE suvarna_product_settings ADD COLUMN IF NOT EXISTS custom_active boolean NOT NULL DEFAULT true`);
       await db.execute(sql`ALTER TABLE suvarna_orders ADD COLUMN IF NOT EXISTS variant varchar(20) NOT NULL DEFAULT 'regular'`);
+      await db.execute(sql`ALTER TABLE suvarna_orders ADD COLUMN IF NOT EXISTS child_dob date`);
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS suvarna_coupons (
           id serial PRIMARY KEY,
@@ -99,6 +100,7 @@ export async function ensureSuvarnaSchema(): Promise<void> {
           phone varchar(20) NOT NULL,
           email varchar(160) NOT NULL,
           child_name varchar(120),
+          child_dob date,
           child_age varchar(40),
           address_line1 varchar(200) NOT NULL,
           address_line2 varchar(200),
@@ -402,6 +404,7 @@ export async function createOrder(input: OrderInput): Promise<CreatedOrder> {
       phone: input.phone,
       email: input.email,
       childName: input.childName ?? null,
+      childDob: input.childDob ?? null,
       childAge: input.childAge ?? null,
       addressLine1: input.addressLine1,
       addressLine2: input.addressLine2 ?? null,
@@ -514,6 +517,7 @@ export async function updatePendingOrder(
         phone: input.phone,
         email: input.email,
         childName: input.childName ?? null,
+        childDob: input.childDob ?? null,
         childAge: input.childAge ?? null,
         addressLine1: input.addressLine1,
         addressLine2: input.addressLine2 ?? null,

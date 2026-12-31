@@ -27,6 +27,7 @@ import { formatMinor } from "@/content/vopd";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { suvarnaDict } from "@/i18n/suvarna";
 import { INDIAN_STATES } from "@/content/indianStates";
+import { formatAge, parseDob, todayIso } from "@/lib/age";
 import { OrderCardShare } from "@/components/SuvarnaOrderCard";
 import { DealCelebration, ReferFriendsCard } from "@/components/SuvarnaSavings";
 import { CompareCard, GoldBurst, GoldPartyCelebration, TypeDetailsModal, type Burst } from "@/components/SuvarnaLuxury";
@@ -83,6 +84,7 @@ const EMPTY_DETAILS = {
   phone: "",
   email: "",
   childName: "",
+  childDob: "",
   childAge: "",
   addressLine1: "",
   addressLine2: "",
@@ -191,7 +193,7 @@ export function SuvarnaOrderForm({
       setStep(nextStep);
       scrollToFormTop();
     },
-    [scrollToFormTop]
+    [scrollToFormTop, setFormError, setHoverInfo, setPinnedInfo, setStep]
   );
 
   const set = (key: keyof typeof form, value: string | number) => {
@@ -228,6 +230,16 @@ export function SuvarnaOrderForm({
   const createdProductSaved = created ? Math.max(0, createdMrpTotal - created.subtotalMinor) : 0;
   const createdTotalSavings = created ? createdProductSaved + created.discountMinor : 0;
   const firstName = form.customerName.trim().split(/\s+/)[0] || "";
+  const calculatedAge = form.childDob
+    ? formatAge(form.childDob, {
+        years: t.form.ageYear,
+        months: t.form.ageMonth,
+        days: t.form.ageDay,
+        yearsPlural: t.form.ageYears,
+        monthsPlural: t.form.ageMonths,
+        daysPlural: t.form.ageDays,
+      })
+    : "";
   // What moving from Regular to Customized costs; 0 hides the upgrade prompts.
   const extraPerBottle = product?.customized.active ? Math.max(0, product.customized.priceMinor - product.regular.priceMinor) : 0;
 
@@ -295,7 +307,7 @@ export function SuvarnaOrderForm({
         if (isLatest()) setCouponBusy(false);
       }
     },
-    [t]
+    [t, setCouponBusy, setCouponMsg, setCoupon]
   );
 
   // Re-price the coupon when quantity or variant changes (guarded against loops).
@@ -482,6 +494,7 @@ export function SuvarnaOrderForm({
     if (form.customerName.trim().length < 2) e.customerName = t.form.errName;
     if (!/^[+\d][\d\s\-()]{6,18}$/.test(form.phone.trim())) e.phone = t.form.errPhone;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = t.form.errEmail;
+    if (form.childDob && !parseDob(form.childDob)) e.childDob = t.form.errDob;
     setErrors(e);
     if (Object.keys(e).length > 0) {
       window.requestAnimationFrame(() => {
@@ -500,6 +513,7 @@ export function SuvarnaOrderForm({
       phone: form.phone.trim(),
       email: form.email.trim(),
       childName: form.childName.trim(),
+      childDob: form.childDob,
       childAge: form.childAge.trim(),
       addressLine1: form.addressLine1.trim(),
       addressLine2: form.addressLine2.trim(),
@@ -864,8 +878,26 @@ export function SuvarnaOrderForm({
               <input id="sv-child" className={inputCls()} value={form.childName} onChange={(e) => set("childName", e.target.value)} placeholder={t.form.childNamePh} />
             </div>
             <div>
-              <label className={labelCls} htmlFor="sv-age">{t.form.childAge}</label>
-              <input id="sv-age" className={inputCls()} value={form.childAge} onChange={(e) => set("childAge", e.target.value)} placeholder={t.form.childAgePh} />
+              <label className={labelCls} htmlFor="sv-dob">{t.form.childDob}</label>
+              <input
+                id="sv-dob"
+                type="date"
+                className={inputCls(Boolean(errors.childDob))}
+                value={form.childDob}
+                max={todayIso()}
+                onChange={(e) => {
+                  const dob = e.target.value;
+                  setForm((f) => ({ ...f, childDob: dob, childAge: dob ? formatAge(dob) : "" }));
+                  setErrors((current) => ({ ...current, childDob: "" }));
+                }}
+                aria-invalid={Boolean(errors.childDob) || undefined}
+              />
+              {calculatedAge && (
+                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800" aria-live="polite">
+                  {t.form.calculatedAge}: <strong>{calculatedAge}</strong>
+                </p>
+              )}
+              {errors.childDob && <p className="mt-1 text-xs text-red-600">{errors.childDob}</p>}
             </div>
           </div>
 
@@ -1020,6 +1052,14 @@ export function SuvarnaOrderForm({
               <dt className="text-forest-700">{t.form.pack}</dt>
               <dd className="text-right text-forest-950">{activeVariant.packLabel}</dd>
             </div>
+            {(form.childName || form.childAge || form.childDob) && (
+              <div className="flex justify-between gap-4 py-2">
+                <dt className="text-forest-700">Child</dt>
+                <dd className="text-right text-forest-950">
+                  {form.childName || "—"}{form.childAge ? ` · ${calculatedAge || form.childAge}` : ""}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between gap-4 py-2">
               <dt className="text-forest-700">{t.form.deliverTo}</dt>
               <dd className="text-right text-forest-950">

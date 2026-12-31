@@ -2,7 +2,7 @@
    The customer order confirmation is sent only after the clinic verifies the
    payment in its bank/UPI account — exactly like appointment confirmations. */
 import { sendSystemEmail } from "@/lib/email";
-import { formatMinor } from "@/content/vopd";
+import { formatMinor, formatIsoDateToDDMMYYYY } from "@/content/vopd";
 import { SITE } from "@/content/site";
 import { CLINIC_EMAIL } from "@/lib/vopd/config";
 import type { SuvarnaOrder } from "@/db/schema";
@@ -63,7 +63,16 @@ function addressRows(order: SuvarnaOrder): [string, string][] {
     ["Name", order.customerName],
     ["Phone", order.phone],
     ["Delivery address", address],
-    ...(order.childName ? [["For child", `${order.childName}${order.childAge ? ` (${order.childAge})` : ""}`] as [string, string]] : []),
+    ...(order.childName || order.childDob || order.childAge
+      ? [[
+          "For child",
+          [
+            order.childName,
+            order.childAge ? `Age: ${order.childAge}` : "",
+            order.childDob ? `DOB: ${formatIsoDateToDDMMYYYY(order.childDob)}` : "",
+          ].filter(Boolean).join(" · "),
+        ] as [string, string]]
+      : []),
   ];
 }
 

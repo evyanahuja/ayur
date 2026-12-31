@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, Eye, EyeOff, Loader2, LogOut,
+  AlertTriangle, Bell, CalendarClock, CheckCircle2, Eye, EyeOff, Loader2, LogOut,
   Plus, RefreshCw, ShieldCheck, Sparkles, Trash2, Video, XCircle,
 } from "lucide-react";
 import { formatClinicDateTime, formatIsoDateToDDMMYYYY, formatMinor, type VopdPlan } from "@/content/vopd";
@@ -102,6 +102,11 @@ export function VopdAdminConsole() {
   const [blockDateValue, setBlockDateValue] = useState("");
   const [blockReason, setBlockReason] = useState("");
   const [meetDraft, setMeetDraft] = useState("");
+  const [pulse, setPulse] = useState({ apptPending: 0, orderPending: 0 });
+  const [pulseReady, setPulseReady] = useState(false);
+  const [pulseToast, setPulseToast] = useState<string | null>(null);
+  const pulseRef = useRef({ apptPending: 0, orderPending: 0 });
+  const toastTimerRef = useRef<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -134,6 +139,59 @@ export function VopdAdminConsole() {
     const timer = setTimeout(() => { void load(); }, 0);
     return () => clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lightweight polling for new appointments / Suvarnaprashan orders.
+  // The first response only sets the baseline; later increases raise a toast.
+  useEffect(() => {
+    if (!authed) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
+      try {
+        const response = await fetch("/api/admin/pulse", { cache: "no-store" });
+        if (response.status === 401) {
+          setAuthed(false);
+          return;
+        }
+        const data = await response.json();
+        if (!data.ok || cancelled) return;
+        const next = {
+          apptPending: Number(data.apptPending) || 0,
+          orderPending: Number(data.orderPending) || 0,
+        };
+        const previous = pulseRef.current;
+        if (pulseReady) {
+          const messages: string[] = [];
+          if (next.apptPending > previous.apptPending) messages.push("New appointment awaiting verification");
+          if (next.orderPending > previous.orderPending) messages.push("New Suvarnaprashan order awaiting verification");
+          if (messages.length) {
+            setPulseToast(messages.join(" · "));
+            if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = window.setTimeout(() => setPulseToast(null), 6000);
+          }
+        }
+        pulseRef.current = next;
+        setPulse(next);
+        setPulseReady(true);
+      } catch {
+        /* keep the last known counts; try again on the next tick */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const kickoff = window.setTimeout(() => void tick(), 0);
+    const interval = window.setInterval(() => void tick(), 20000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(kickoff);
+      window.clearInterval(interval);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [authed, pulseReady]);
 
   async function login(event: React.FormEvent) {
     event.preventDefault();
@@ -380,6 +438,41 @@ export function VopdAdminConsole() {
           </div>
         </div>
 
+        {pulseToast && (
+          <div role="status" className="fixed right-4 top-24 z-[60] flex max-w-sm items-start gap-3 rounded-2xl border border-saffron-400/60 bg-forest-950 px-4 py-3 text-cream-50 shadow-2xl">
+            <Bell className="mt-0.5 h-5 w-5 shrink-0 animate-pulse text-saffron-300" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-bold text-saffron-200">New activity</p>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-cream-100/85">{pulseToast}</p>
+            </div>
+            <button type="button" onClick={() => setPulseToast(null)} className="rounded-full p-1 text-cream-100/60 hover:bg-white/10 hover:text-white" aria-label="Dismiss notification">
+              <XCircle className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {(pulse.apptPending > 0 || pulse.orderPending > 0) && (
+          <div role="status" className="mt-4 flex flex-col gap-3 rounded-2xl border border-orange-300 bg-orange-50 px-4 py-3 text-orange-950 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <Bell className="mt-0.5 h-5 w-5 shrink-0 animate-pulse text-orange-600" aria-hidden="true" />
+              <div>
+                <p className="text-[13.5px] font-bold">New activity needs attention</p>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-orange-900/80">
+                  {pulse.apptPending} appointment{pulse.apptPending === 1 ? "" : "s"} · {pulse.orderPending} Suvarnaprashan order{pulse.orderPending === 1 ? "" : "s"} awaiting verification.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" onClick={() => { setSection("appointments"); setFilter("PAYMENT_VERIFICATION_PENDING"); }} className="rounded-full bg-orange-600 px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-orange-700">
+                View appointments
+              </button>
+              <button type="button" onClick={() => setSection("suvarna")} className="rounded-full border border-orange-300 bg-white px-3.5 py-2 text-[12px] font-bold text-orange-900 transition hover:bg-orange-100">
+                View orders
+              </button>
+            </div>
+          </div>
+        )}
+
         {!upiConfigured && (
           <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> UPI is not configured yet. Set VOPD_UPI_ID and VOPD_UPI_NAME — the patient payment QR (exact amount + booking reference) is then generated automatically. VOPD_UPI_QR_PATH is an optional static-image override.
@@ -410,7 +503,15 @@ export function VopdAdminConsole() {
             <button key={key} type="button" aria-current={section === key ? "page" : undefined}
               onClick={() => { setSection(key); if (key === "appointments") setFilter("all"); if (key === "payments") setFilter("PAYMENT_VERIFICATION_PENDING"); }}
               className={cn("rounded-full px-3 py-2 text-xs font-semibold transition-colors", section === key ? "bg-forest-950 text-white" : "text-forest-900 hover:bg-cream-100")}>
-              {label}
+              <span className="inline-flex items-center gap-1.5">
+                {label}
+                {key === "appointments" && pulse.apptPending > 0 && (
+                  <span className="grid min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">{pulse.apptPending}</span>
+                )}
+                {key === "suvarna" && pulse.orderPending > 0 && (
+                  <span className="grid min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">{pulse.orderPending}</span>
+                )}
+              </span>
             </button>
           ))}
         </nav>
@@ -420,7 +521,7 @@ export function VopdAdminConsole() {
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {([ ["Appointments", summary.total], ["Awaiting verification", summary.pending], ["Confirmed", summary.confirmed],
                 ["Verified payments", summary.verified_payments], ["Rejected", summary.rejected], ["Completed", summary.completed] ] as const)
-                .map(([label, count]) => <div key={label} className="rounded-xl border border-forest-900/10 bg-white p-4">
+                .map(([label, count]) => <div key={label} className={cn("rounded-xl border bg-white p-4", label === "Awaiting verification" && count > 0 ? "border-orange-300 bg-orange-50" : "border-forest-900/10")}>
                   <p className="text-[11px] font-semibold text-forest-700">{label}</p><p className="mt-2 font-display text-2xl text-forest-950">{count}</p>
                 </div>)}
             </div>

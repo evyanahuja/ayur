@@ -274,6 +274,7 @@ export const suvarnaOrders = pgTable(
     phone: varchar("phone", { length: 20 }).notNull(),
     email: varchar("email", { length: 160 }).notNull(),
     childName: varchar("child_name", { length: 120 }),
+    childDob: date("child_dob"),
     childAge: varchar("child_age", { length: 40 }),
     addressLine1: varchar("address_line1", { length: 200 }).notNull(),
     addressLine2: varchar("address_line2", { length: 200 }),
